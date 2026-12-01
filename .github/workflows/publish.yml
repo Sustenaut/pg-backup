@@ -8,7 +8,7 @@ name: publish
 
 on:
   workflow_run:
-    workflows: [main]
+    workflows: [ci]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -63,7 +63,7 @@ jobs:
           fi
       - name: Build the image
         if: steps.release.outputs.released == 'true'
-        uses: Sustenaut/pubhost/actions/docker-build@2196c741d3de6c92c6035c42435c6e517c8ba0ce # v0.1.0
+        uses: Sustenaut/pubhost/actions/docker-build@66eda35540c3484caa18ba55129570674fb00ad7 # v0.4.0
         with:
           tags: ${{ env.IMAGE }}:${{ steps.release.outputs.version }}-pg16
           scope: pg-backup-pg16
