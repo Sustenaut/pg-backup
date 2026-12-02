@@ -75,7 +75,7 @@ Feature: pg-backup's command line, and the server it reaches
       out
 
       """
-    And "ssh" was run with "-o BatchMode=yes root@sustenaut "k3s kubectl -n auth exec x -- psql -c 'select '\"'\"'a b'\"'\"''""
+    And "ssh" was run with "-o BatchMode=yes root@sustenaut "k3s kubectl -n auth exec x -- psql -c 'select '\\\"'\\\"'a b'\\\"'\\\"''""
 
   Scenario: A kubectl that succeeds is ok
     Given a stand-in "ssh"

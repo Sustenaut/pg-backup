@@ -1,4 +1,5 @@
 {
+  "version": 2,
   "uses": [
     {
       "plugin": "bitwarden.secrets",
@@ -10,8 +11,7 @@
     {
       "plugin": "github.app-token",
       "paths": [
-        ".github/workflows/main.yml",
-        ".github/workflows/pr.yml"
+        ".github/workflows/ci.yml"
       ],
       "mode": "required"
     },
@@ -39,10 +39,9 @@
       "mode": "required"
     },
     {
-      "plugin": "sonarcloud.read",
+      "plugin": "sonarcloud.scan",
       "paths": [
-        ".github/workflows/main.yml",
-        ".github/workflows/pr.yml"
+        ".github/workflows/ci.yml"
       ],
       "mode": "required"
     },
@@ -56,5 +55,13 @@
   ],
   "own_hosts": [
     "sustenaut.eu"
+  ],
+  "outside_caller": [
+    {
+      "path": "src/pg_backup/server.py",
+      "program": "ssh",
+      "until": "2026-12-31",
+      "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
+    }
   ]
 }
