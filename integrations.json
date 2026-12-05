@@ -31,6 +31,13 @@
       "mode": "required"
     },
     {
+      "plugin": "github.repo-ops",
+      "paths": [
+        ".github/workflows/wheel.yml"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "google.cloud",
       "paths": [
         "src/pg_backup/setup.py",
