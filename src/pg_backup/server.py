@@ -54,3 +54,34 @@ class Server:
         except ServerError:
             return False
         return True
+
+
+class InCluster(Server):
+    """kubectl in this pod, as its ServiceAccount: the same commands without ssh, for a Job in the
+    cluster (the convergence engine runs upgrade-check so). What the ServiceAccount may do is the
+    Role's: a fixed scratch namespace, and reading what a restore reads in the live one."""
+
+    def __init__(self, kubectl: str = "kubectl"):
+        super().__init__("in-cluster")
+        self.program = kubectl
+
+    def run(self, command: str, input: str | bytes | None = None, check: bool = True) -> str:
+        words = shlex.split(command)
+        if words[:2] != ["k3s", "kubectl"]:
+            raise ServerError(f"in the cluster only kubectl runs, not: {command}")
+        return self._kubectl(words[2:], input, check)
+
+    def kubectl(self, *args: str, input: str | None = None, check: bool = True) -> str:
+        return self._kubectl(list(args), input, check)
+
+    def _kubectl(self, args: list[str], input, check: bool) -> str:
+        result = subprocess.run([self.program, *args], input=input.encode() if isinstance(input, str) else input,
+                                capture_output=True)
+        out = result.stdout.decode(errors="replace")
+        if check and result.returncode != 0:
+            raise ServerError(f"in the cluster: kubectl {' '.join(args[:4])} … failed ({result.returncode})",
+                              out + result.stderr.decode(errors="replace"))
+        return out
+
+    def pipe(self, source: tuple[str, ...], sink: tuple[str, ...]) -> None:
+        raise ServerError("promote runs only from a terminal, never in the cluster")
