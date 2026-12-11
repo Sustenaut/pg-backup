@@ -4,6 +4,7 @@
     {
       "plugin": "bitwarden.secrets",
       "paths": [
+        "pubrules.json",
         "tests/test_need.py"
       ],
       "mode": "required"
@@ -27,6 +28,13 @@
       "paths": [
         ".github/workflows/publish.yml",
         "tests/conftest.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "github.repo-ops",
+      "paths": [
+        ".github/workflows/wheel.yml"
       ],
       "mode": "required"
     },
