@@ -147,6 +147,7 @@ server as `root@<server>` over ssh and runs `k3s kubectl` there.
 | `restore --to T` | To look at, or get back, the database at a moment (`latest`, or a time with its zone) | 0; 3 no base backup before T; 2 bad arguments; 1 anything else |
 | `promote NS` | To put a restore you've checked back as the live database | 0; 1 not promoted, for the reason given; 2 no terminal, or not a scratch namespace |
 | `clean NS` | To delete a scratch restore | 0; 2 not a scratch namespace |
+| `upgrade-check --candidate IMAGE [--in-cluster]` | Before the app's image moves to a new one (in practice the convergence engine, nightly, on a pull request that bumps it): tries the candidate on a restored copy, in the fixed namespace `upgrade.namespace` | 0 `UPGRADE CHECK PASSED`; 1 `UPGRADE CHECK FAILED`, each reason said; 2 can't run (no upgrade block, the namespace not empty, no base backup yet) |
 | `setup-secrets` | Once, and after a rebuild | 0; 1 |
 | `check` | Any time: checks `backups/pg-backup.json`, touching nothing | 0; 2 |
 
@@ -159,6 +160,18 @@ A bad `backups/pg-backup.json` is exit 2 for every command.
   `archive_mode` off too). It fetches the
   newest base backup from before the moment, replays WAL to it, promotes, and compares the
   check query's rows with live. It never touches the live namespace.
+- **upgrade-check** needs an `upgrade` block and the repository's own manifests for its
+  namespace: the network policies (the app's pods reach only the restore's PostgreSQL, by
+  address, with no DNS; only the restore pod reaches Cloud Storage), the `postgres`
+  ServiceAccount the restore runs as (Workload Identity must let it act as
+  `wal.restore_account`), and the Role it runs as. A run that finds anything in the namespace
+  stops. It restores the latest moment there, sets a throwaway password for the database user
+  on the copy, then for the live app's image and for the candidate in turn: starts
+  `upgrade.pod` (the repository's file, with `${IMAGE}`, `${DB_HOST}`, `${SECRET}` and
+  `${ADMIN_ID}` filled in), waits for it to be ready, and runs `upgrade.recorder`'s `record`.
+  Then `compare` on the two records, in its own pod. It prints the recorder's own comparison
+  lines, never a record, and the error lines the candidate logged that the live image didn't on
+  the same copy. Whatever happens, it deletes what it made there.
 - **promote** runs only at a terminal, after you type `promote <namespace>`. It runs the dump
   CronJob once and waits for it, stops the app, and replaces the live database with
   `pg_dump | pg_restore --clean` in one transaction, so a failure leaves live as it was. Then it
