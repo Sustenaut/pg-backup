@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.4.0 is released as v0.4.0 from commit 5d6237768af6a5cebee1aaa7906d476e1076c459.",
+      "content": "pg-backup 0.4.1 is released as v0.4.1 from commit 033d642f1b25d1639c2569cd0bff94047c533171.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.4.0",
+            "0.4.1",
             "pg-backup --version",
-            "pg-backup 0.4.0",
-            "v0.4.0",
-            "5d6237768af6a5cebee1aaa7906d476e1076c459"
+            "pg-backup 0.4.1",
+            "v0.4.1",
+            "033d642f1b25d1639c2569cd0bff94047c533171"
           ]
         ]
       },
-      "scope": "the published release v0.4.0 of pg-backup",
+      "scope": "the published release v0.4.1 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "5d6237768af6a5cebee1aaa7906d476e1076c459"
+          "revision": "033d642f1b25d1639c2569cd0bff94047c533171"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.4.0 was released on 2026-11-16 from commit 5d6237768af6a5cebee1aaa7906d476e1076c459 with these changes.",
+      "content": "pg-backup 0.4.1 was released on 2026-12-14 from commit 033d642f1b25d1639c2569cd0bff94047c533171 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,44 @@
         ],
         "rows": [
           [
-            "changed",
-            "the WAL archive needs no key: the organization forbids service account keys, so the StatefulSet's ServiceAccount (wal.serviceaccount) acts as wal.account through Workload Identity, with an external_account credential in the ConfigMap wal.credential; wal.gcs_key_secret is gone. The WAL Secret holds libsodium-key alone (one with gcs-key.json is drift, which the fulfil fixes); setup-secrets and the fulfil make no bucket key; pg.database checks the StatefulSet's identity; a drill's restore pod runs as its scratch namespace's postgres, acting as the new read-only wal.restore_account, which terraform/wal-archive makes (restore_account_id)"
+            "internal",
+            "pubkit is now pubrules: the repository runs on pubrules 0.43.0 (pubrules.json, ./pubrules, the managed workflows and test pins)"
+          ],
+          [
+            "internal",
+            "The tests are Gherkin scenarios, and the TEST-01/02 exceptions go"
+          ],
+          [
+            "fixed",
+            "pg-backup.json's namespace may not hold -restore-, which only a drill's scratch namespace does: Google's restore mapping reads the live namespace back as what comes before it, so a live one holding it would read as another's"
+          ],
+          [
+            "internal",
+            "The need type's first scenario says what it holds is what pubdeploy checks, not pubkit"
+          ],
+          [
+            "internal",
+            "The suite's scenarios are Given/When/Then on pubtest's steps"
+          ],
+          [
+            "added",
+            "upgrade-check --candidate IMAGE [--in-cluster]: with an upgrade block in pg-backup.json, restores the latest moment into the repository's fixed scratch namespace, starts the app's pod (upgrade.pod) on the copy with the live image and then the candidate, has upgrade.recorder read it each time and compare the two privately, and passes when nothing vanished or changed, the database is at the version the candidate says (upgrade.version_query) and the candidate logs no error line the live image didn't; it empties the namespace whatever happens. --in-cluster runs kubectl as the pod's ServiceAccount instead of over ssh. A restore's pod is labelled pg-backup/role=restore"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.0 of pg-backup",
+      "scope": "the published release v0.4.1 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "5d6237768af6a5cebee1aaa7906d476e1076c459"
+          "revision": "033d642f1b25d1639c2569cd0bff94047c533171"
         }
       ]
     }
   },
-  "created": "2026-11-16T00:00:00Z",
+  "created": "2026-12-14T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
