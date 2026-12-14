@@ -201,7 +201,8 @@ class PgDatabase:
         """upgrade-check of the candidate image `address`, in the cluster, as the Job's
         ServiceAccount: ready when it passed, drift when it failed (each reason in details, as
         pg-backup prints them: redacted, ids not values), unknown when it couldn't run. The run's
-        facts (live and candidate images by digest, when the copy was restored) are details
+        facts (live and candidate images by digest, the base backup the copy came from and its
+        time, when the restore finished) are details
         lines `fact: KEY VALUE`, for the engine's journal."""
         if name not in self.operations:
             return result(ctx, "unknown", f"pg.database has no operation {name}",

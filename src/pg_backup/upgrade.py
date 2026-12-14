@@ -175,8 +175,9 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
                   facts: dict[str, str] | None = None,
                   now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
     """0 passed, 1 failed (each reason said), 2 couldn't run. Stop for what stops it early.
-    facts, when given, gets what a record of the run keeps: the live image it compared with and
-    when the copy was restored (the latest the archive held then)."""
+    facts, when given, gets what a record of the run keeps: the live and candidate images (by
+    digest, as each app pod pulled them), the base backup the copy came from and its time, and
+    when the restore finished (the copy holds the archive up to then)."""
     facts = {} if facts is None else facts
     if not config.upgrade:
         raise Stop(2, "backups/pg-backup.json has no upgrade block: nothing says how to try a candidate")
@@ -201,7 +202,7 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
     start = clock()
     failures: list[str] = []
     try:
-        restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns)
+        restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns, facts=facts)
         facts["restored_at"] = now().strftime("%Y-%m-%dT%H:%M:%SZ")
         db_host = run.address("restore")
         password = token(24)

@@ -216,6 +216,8 @@ Feature: Trying a candidate image of the app on a restored copy
     And the result's "details" includes "fact: live_image_id ghcr.io/sustenaut/sustenaut-auth@sha256:aaaa"
     And the result's "details" includes "fact: candidate_image_id ghcr.io/sustenaut/sustenaut-auth@sha256:aaaa"
     And the result's "details" includes "fact: restored_at 2026-11-06T07:40:00Z"
+    And the result's "details" includes "fact: backup base_2"
+    And the result's "details" includes "fact: backup_time 2026-11-06T07:01:00Z"
 
   Scenario: The operation that fails is drift, each reason in its details
     Given the server answers "*get pod compare -o*exitCode*" with "1"
