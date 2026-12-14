@@ -24,7 +24,7 @@ Feature: Trying a candidate image of the app on a restored copy
       """
       -n auth-upgrade get pods,secrets,configmaps -o name
       apply -f -
-      -n auth-upgrade exec restore -- psql * alter user "keycloak" password *
+      -n auth-upgrade exec -i restore -- psql * -f -
       -n auth-upgrade apply -f -
       -n auth-upgrade apply -f -
       -n auth-upgrade wait --for=condition=Ready pod/app --timeout=20m
@@ -41,6 +41,8 @@ Feature: Trying a candidate image of the app on a restored copy
     And "kubectl" read JSON with "spec.initContainers.0.env.4.value" equal to "upgrade-after-tttt"
     And "kubectl" read JSON with "spec.containers.0.args.1" equal to "http://10.42.0.6:8080"
     And "kubectl" read JSON with "items.1.metadata.labels.pg-backup/role" equal to "restore"
+    And "kubectl" was not run with arguments matching "*password*"
+    And "kubectl" read input matching "alter user "keycloak" password '*';*"
 
   Scenario: The restore in the fixed namespace leaves its network and account to the repository
     When upgrade-check tries "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
@@ -204,3 +206,31 @@ Feature: Trying a candidate image of the app on a restored copy
     Then the exit code is 2
     And stderr mentions "auth-upgrade isn't empty (pod/app)"
     And "ssh" was not run
+
+  Scenario: The operation that passes is ready, with what a record of the run keeps
+    Given the server answers "*get pod app -o*imageID*" with "ghcr.io/sustenaut/sustenaut-auth@sha256:aaaa"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "ready"
+    And the result's "summary" matches "UPGRADE CHECK PASSED: ghcr.io/sustenaut/sustenaut-auth:live -> ghcr.io/sustenaut/sustenaut-auth:pr-abc, * s"
+    And the result's "details" includes "fact: live ghcr.io/sustenaut/sustenaut-auth:live"
+    And the result's "details" includes "fact: live_image_id ghcr.io/sustenaut/sustenaut-auth@sha256:aaaa"
+    And the result's "details" includes "fact: candidate_image_id ghcr.io/sustenaut/sustenaut-auth@sha256:aaaa"
+    And the result's "details" includes "fact: restored_at 2026-11-06T07:40:00Z"
+
+  Scenario: The operation that fails is drift, each reason in its details
+    Given the server answers "*get pod compare -o*exitCode*" with "1"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "drift"
+    And the result's "summary" matches "UPGRADE CHECK FAILED: *"
+    And the result's "details" includes " - the recorder found something that vanished or changed (above)"
+
+  Scenario: The operation that can't run is unknown
+    Given the server answers "*auth-upgrade get pods,secrets,configmaps -o name*" with "pod/app"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "unknown"
+    And the result's "summary" matches "auth-upgrade isn't empty (pod/app)*"
+
+  Scenario: An operation the need doesn't offer is unknown
+    When the pg.database need runs the operation "promote" on "anything"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "pg.database has no operation promote"

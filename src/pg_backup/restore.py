@@ -169,6 +169,14 @@ class Database:
         return self.server.kubectl("-n", namespace, "exec", "restore", "--",
                                    "psql", "-h", SOCKET, "-U", c.user, "-d", c.database, "-Atc", query).strip()
 
+    def scratch_secret(self, namespace: str, statement: str) -> None:
+        """A statement that holds a secret, on the scratch restore's standard input: never on a
+        command line, where the node's process list and an audit log would show it."""
+        c = self.config
+        self.server.kubectl("-n", namespace, "exec", "-i", "restore", "--",
+                            "psql", "-h", SOCKET, "-U", c.user, "-d", c.database, "-At",
+                            "-v", "ON_ERROR_STOP=1", "-f", "-", input=statement + "\n")
+
     def missing(self, rows: str) -> list[str]:
         names = {line.split(" ", 1)[0] for line in rows.splitlines() if line}
         return [name for name in self.config.check["required"] if name not in names]

@@ -18,12 +18,14 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .config import ConfigError, load
 from .restore import Stop
+from .server import InCluster, Server
+from .upgrade import upgrade_check
 from .setup import KEY_NAMES, Keys, make_keys, secret_manifest
 
 STATES = ("ready", "missing", "drift", "blocked", "unknown")
@@ -182,8 +184,58 @@ class PgDatabase:
         },
     }
 
-    def __init__(self, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
+    # The operations a run may carry through this need (pubdeploy's `operate`), each with what it
+    # touches. "read": it reads live data and writes only in a scratch namespace, so the convergence
+    # engine may start it without an approver where a release-state declaration names it.
+    operations = {"upgrade-check": "read"}
+
+    def __init__(self, run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+                 server: Callable[[], Server] = InCluster,
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self.run = run
+        self.server = server
+        self.now = now
+
+    def operate(self, need: Any, ctx: Any, name: str, address: str,
+                say: Callable[[str], None] = print) -> Any:
+        """upgrade-check of the candidate image `address`, in the cluster, as the Job's
+        ServiceAccount: ready when it passed, drift when it failed (each reason in details, as
+        pg-backup prints them: redacted, ids not values), unknown when it couldn't run. The run's
+        facts (live and candidate images by digest, when the copy was restored) are details
+        lines `fact: KEY VALUE`, for the engine's journal."""
+        if name not in self.operations:
+            return result(ctx, "unknown", f"pg.database has no operation {name}",
+                          fix=f"one of: {', '.join(sorted(self.operations))}")
+        config, bad = self.settings(need, ctx)
+        if bad:
+            return result(ctx, "unknown", bad[1], bad[2])
+        lines: list[str] = []
+
+        def tell(line: str) -> None:
+            lines.extend(line.splitlines())
+            say(line)
+
+        facts: dict[str, str] = {}
+        try:
+            code = upgrade_check(config, self.server(), address, say=tell, root=Path(ctx.root), facts=facts,
+                                 now=self.now)
+        except Stop as stop:
+            tell(str(stop))
+            code = 2 if stop.code != 1 else 1
+        except Exception as error:  # noqa: BLE001 - every failure is a Result, named by its type alone
+            return result(ctx, "unknown", f"upgrade-check could not run ({type(error).__name__})",
+                          fix="this is a fault in pg-backup's upgrade-check: report it",
+                          details=[*lines, *(f"fact: {k} {v}" for k, v in sorted(facts.items()))])
+        verdict = next((line for line in reversed(lines) if line.startswith("UPGRADE CHECK ")), "")
+        details = [*lines, *(f"fact: {k} {v}" for k, v in sorted(facts.items()))]
+        if code == 0:
+            return result(ctx, "ready", verdict or f"{address} passed on a restored copy", details=details)
+        if code == 1:
+            return result(ctx, "drift", verdict or f"{address} failed on a restored copy",
+                          fix="read the run's lines: what vanished or changed, the version, new error lines",
+                          details=details)
+        return result(ctx, "unknown", (lines[-1] if lines else f"upgrade-check of {address} could not run"),
+                      fix="look at the namespace and the run's lines, then run it again", details=details)
 
     def default_name(self, params: Mapping[str, Any]) -> str | None:
         return params.get("statefulset", "postgres")
