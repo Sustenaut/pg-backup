@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.4.1 is released as v0.4.1 from commit 033d642f1b25d1639c2569cd0bff94047c533171.",
+      "content": "pg-backup 0.4.2 is released as v0.4.2 from commit 78948730298314a33bdda28939b2e6977a8b4f41.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.4.1",
+            "0.4.2",
             "pg-backup --version",
-            "pg-backup 0.4.1",
-            "v0.4.1",
-            "033d642f1b25d1639c2569cd0bff94047c533171"
+            "pg-backup 0.4.2",
+            "v0.4.2",
+            "78948730298314a33bdda28939b2e6977a8b4f41"
           ]
         ]
       },
-      "scope": "the published release v0.4.1 of pg-backup",
+      "scope": "the published release v0.4.2 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "033d642f1b25d1639c2569cd0bff94047c533171"
+          "revision": "78948730298314a33bdda28939b2e6977a8b4f41"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.4.1 was released on 2026-12-14 from commit 033d642f1b25d1639c2569cd0bff94047c533171 with these changes.",
+      "content": "pg-backup 0.4.2 was released on 2026-12-14 from commit 78948730298314a33bdda28939b2e6977a8b4f41 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,39 +57,23 @@
         ],
         "rows": [
           [
-            "internal",
-            "pubkit is now pubrules: the repository runs on pubrules 0.43.0 (pubrules.json, ./pubrules, the managed workflows and test pins)"
-          ],
-          [
-            "internal",
-            "The tests are Gherkin scenarios, and the TEST-01/02 exceptions go"
-          ],
-          [
-            "fixed",
-            "pg-backup.json's namespace may not hold -restore-, which only a drill's scratch namespace does: Google's restore mapping reads the live namespace back as what comes before it, so a live one holding it would read as another's"
-          ],
-          [
-            "internal",
-            "The need type's first scenario says what it holds is what pubdeploy checks, not pubkit"
-          ],
-          [
-            "internal",
-            "The suite's scenarios are Given/When/Then on pubtest's steps"
-          ],
-          [
             "added",
-            "upgrade-check --candidate IMAGE [--in-cluster]: with an upgrade block in pg-backup.json, restores the latest moment into the repository's fixed scratch namespace, starts the app's pod (upgrade.pod) on the copy with the live image and then the candidate, has upgrade.recorder read it each time and compare the two privately, and passes when nothing vanished or changed, the database is at the version the candidate says (upgrade.version_query) and the candidate logs no error line the live image didn't; it empties the namespace whatever happens. --in-cluster runs kubectl as the pod's ServiceAccount instead of over ssh. A restore's pod is labelled pg-backup/role=restore"
+            "pg.database offers the operation upgrade-check (operations = {\"upgrade-check\": \"read\"}, operate(need, ctx, name, address)), so pubdeploy's operate and the convergence engine run it in a Job as the cluster's ServiceAccount: ready when it passed, drift when it failed, unknown when it couldn't run, with the run's lines and its facts (live and candidate images by digest, the base backup the copy came from and its time, when the restore finished) as details"
+          ],
+          [
+            "security",
+            "upgrade-check sets the restored copy's throwaway password through psql's standard input, never its command line, where the node's process list and an audit log would show it"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.1 of pg-backup",
+      "scope": "the published release v0.4.2 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "033d642f1b25d1639c2569cd0bff94047c533171"
+          "revision": "78948730298314a33bdda28939b2e6977a8b4f41"
         }
       ]
     }
