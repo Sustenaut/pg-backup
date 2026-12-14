@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "upgrade-check --candidate IMAGE [--in-cluster]: with an upgrade block in pg-backup.json, restores the latest moment into the repository's fixed scratch namespace, starts the app's pod (upgrade.pod) on the copy with the live image and then the candidate, has upgrade.recorder read it each time and compare the two privately, and passes when nothing vanished or changed, the database is at the version the candidate says (upgrade.version_query) and the candidate logs no error line the live image didn't; it empties the namespace whatever happens. --in-cluster runs kubectl as the pod's ServiceAccount instead of over ssh. A restore's pod is labelled pg-backup/role=restore"
+}

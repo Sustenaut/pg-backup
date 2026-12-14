@@ -9,7 +9,8 @@ from . import __version__
 from .config import ConfigError, load
 from .drill import drill, wait_until_ready
 from .restore import Stop, clean, promote, restore
-from .server import Server, ServerError
+from .server import InCluster, Server, ServerError
+from .upgrade import upgrade_check
 from .setup import push, setup
 
 USAGE = """pg-backup: a PostgreSQL database's WAL-G archive, restored, drilled and put back.
@@ -31,6 +32,10 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("namespace")
     one = commands.add_parser("promote", help="put a checked scratch restore back as the live database")
     one.add_argument("namespace")
+    one = commands.add_parser("upgrade-check", help="try a candidate image of the app on a restored copy, in upgrade.namespace")
+    one.add_argument("--candidate", required=True, help="the image to try, as ghcr.io/sustenaut/sustenaut-auth:pr-<sha>")
+    one.add_argument("--in-cluster", action="store_true",
+                     help="run kubectl here, as this pod's ServiceAccount, not on the server over ssh (a Job's way)")
     one = commands.add_parser("setup-secrets", help="make the archive's keys in Bitwarden, once, and put them in the cluster")
     one.add_argument("--push", action="store_true", help=argparse.SUPPRESS)
     return top
@@ -43,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             print(f"backups/pg-backup.json is valid: {config.namespace} on {config.server}")
             return 0
-        server = Server(config.server)
+        server = InCluster() if getattr(args, "in_cluster", False) else Server(config.server)
         if args.command == "restore":
             restore(config, server, args.to)
         elif args.command == "drill":
@@ -52,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
             return drill(config, server, args.to)
         elif args.command == "clean":
             clean(config, server, args.namespace)
+        elif args.command == "upgrade-check":
+            return upgrade_check(config, server, args.candidate)
         elif args.command == "promote":
             promote(config, server, args.namespace)
         elif args.push:

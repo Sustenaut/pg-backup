@@ -78,6 +78,7 @@ class Config:
     dump: dict
     app: dict
     check: dict
+    upgrade: dict | None = None
 
     @property
     def pod(self) -> str:

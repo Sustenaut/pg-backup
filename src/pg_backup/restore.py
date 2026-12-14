@@ -92,11 +92,13 @@ def reader_credential(credential: dict, config: Config) -> dict:
                          f"{base}/serviceAccounts/{config.wal['restore_account']}:generateAccessToken"}
 
 
-def scratch_spec(config: Config, namespace: str, image: str, credential: dict) -> dict:
+def scratch_spec(config: Config, namespace: str, image: str, credential: dict, fixed: bool = False) -> dict:
     """The closed network policy, the restore's ServiceAccount and credential ConfigMap, and the
     restore pod, as one List for kubectl apply. The pod reaches the bucket as
     wal.restore_account, read-only, through Workload Identity: its projected token has the
-    live credential's audience and lands where that credential reads it."""
+    live credential's audience and lands where that credential reads it. In a fixed namespace
+    (upgrade-check's) the network policies and the ServiceAccount are the repository's own
+    manifests', made before any run, so only the ConfigMap and the pod are applied."""
     wal = config.wal
     token_file = str(credential["credential_source"]["file"])
     token_dir, token_path = token_file.rsplit("/", 1)
@@ -115,7 +117,7 @@ def scratch_spec(config: Config, namespace: str, image: str, credential: dict) -
                  "data": {"credential.json": json.dumps(credential, indent=2) + "\n"}}
     pod = {
         "apiVersion": "v1", "kind": "Pod",
-        "metadata": {"name": "restore", "namespace": namespace},
+        "metadata": {"name": "restore", "namespace": namespace, "labels": {"pg-backup/role": "restore"}},
         "spec": {
             "serviceAccountName": wal["serviceaccount"],
             "automountServiceAccountToken": False,
@@ -139,7 +141,8 @@ def scratch_spec(config: Config, namespace: str, image: str, credential: dict) -
         "metadata": {"name": "closed", "namespace": namespace},
         "spec": {"podSelector": {}, "policyTypes": ["Ingress"]},
     }
-    return {"apiVersion": "v1", "kind": "List", "items": [policy, account, configmap, pod]}
+    items = [configmap, pod] if fixed else [policy, account, configmap, pod]
+    return {"apiVersion": "v1", "kind": "List", "items": items}
 
 
 def copied_secret(secret: dict, namespace: str) -> dict:
@@ -180,9 +183,14 @@ def side_by_side(restored: str, live: str) -> list[str]:
 
 
 def restore(config: Config, server: Server, target_text: str, say: Callable[[str], None] = print,
-            clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> str:
+            clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+            into: str | None = None) -> str:
     """Restores into a new scratch namespace and returns its name. A failure after the
-    namespace exists carries its name as .namespace, so the drill can delete it."""
+    namespace exists carries its name as .namespace, so the drill can delete it. With into, it
+    restores into that existing namespace instead (upgrade-check's fixed one, which the caller
+    empties), its PostgreSQL listening on the pod's address too, and compares nothing with live."""
+    if into is not None:
+        return _restore(config, server, target_text, into, lambda: None, say, clock, sleep, fixed=True)
     namespace = f"{config.namespace}-restore-{stamp()}"
     created = False
 
@@ -198,7 +206,8 @@ def restore(config: Config, server: Server, target_text: str, say: Callable[[str
 
 
 def _restore(config: Config, server: Server, target_text: str, namespace: str, made: Callable[[], None],
-             say: Callable[[str], None], clock: Callable[[], float], sleep: Callable[[float], None]) -> str:
+             say: Callable[[str], None], clock: Callable[[], float], sleep: Callable[[float], None],
+             fixed: bool = False) -> str:
     target = parse_target(target_text)
     shown = "latest" if target is None else pg_time(target)
     jsonpath = f'{{.spec.template.spec.containers[?(@.name=="{config.container}")].image}}'
@@ -213,13 +222,14 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
         say(f"   {what}: {round(clock() - since)} s")
 
     step = clock()
-    server.kubectl("create", "namespace", namespace)
-    made()
+    if not fixed:
+        server.kubectl("create", "namespace", namespace)
+        made()
     secret = json.loads(server.kubectl("-n", config.namespace, "get", "secret", config.wal["secret"], "-o", "json"))
     server.kubectl("apply", "-f", "-", input=json.dumps(copied_secret(secret, namespace)))
     live = json.loads(server.kubectl("-n", config.namespace, "get", "configmap", config.wal["credential"], "-o", "json"))
     credential = reader_credential(json.loads((live.get("data") or {}).get("credential.json") or "{}"), config)
-    server.kubectl("apply", "-f", "-", input=json.dumps(scratch_spec(config, namespace, image, credential)))
+    server.kubectl("apply", "-f", "-", input=json.dumps(scratch_spec(config, namespace, image, credential, fixed)))
     server.kubectl("-n", namespace, "wait", "--for=condition=Ready", "pod/restore", "--timeout=5m")
     took("namespace and pod", step)
 
@@ -256,7 +266,8 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
         settings.append(f"recovery_target_time = '{shown}'")
     lines = shlex.quote("\n".join(settings) + "\n")
     in_pod(f'printf %s {lines} >> "$PGDATA/postgresql.auto.conf" && touch "$PGDATA/recovery.signal" && '
-           f'chmod 0700 "$PGDATA" && pg_ctl -D "$PGDATA" -l /restore/postgres.log -w -t 1800 start >/dev/null')
+           f'chmod 0700 "$PGDATA" && pg_ctl -D "$PGDATA" -l /restore/postgres.log -w -t 1800 '
+           + ("-o \"-c listen_addresses='*'\" " if fixed else "") + 'start >/dev/null')
     deadline = clock() + 1800
     db = Database(config, server)
     while True:
@@ -276,6 +287,12 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
 
     query = config.check["query"]
     restored = db.scratch(namespace, query)
+    if fixed:
+        missing = db.missing(restored)
+        if missing:
+            raise Stop(1, f"the restore has no {', '.join(missing)}")
+        took("in all", start)
+        return namespace
     live = db.live(query)
     say("== Restored | live now")
     for line in side_by_side(restored, live):

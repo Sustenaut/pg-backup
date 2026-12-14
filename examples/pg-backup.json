@@ -30,5 +30,25 @@
       "sustenaut",
       "team"
     ]
+  },
+  "upgrade": {
+    "namespace": "auth-upgrade",
+    "container": "keycloak",
+    "pod": "backups/upgrade-app.json",
+    "recorder": {
+      "image": "ghcr.io/sustenaut/sustenaut-auth-recorder:0123456789abcdef0123456789abcdef01234567",
+      "record": [
+        "record",
+        "http://${APP_HOST}:8080",
+        "--realms",
+        "family,sustenaut,team"
+      ],
+      "compare": [
+        "compare",
+        "${BEFORE}",
+        "${AFTER}"
+      ]
+    },
+    "version_query": "select version from migration_model order by update_time desc, version desc limit 1"
   }
 }

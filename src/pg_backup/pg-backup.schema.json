@@ -156,6 +156,76 @@
           }
         }
       }
+    },
+    "upgrade": {
+      "description": "upgrade-check: a candidate image of the app tried on a restored copy of the database, in a fixed scratch namespace, before the live app's image moves to it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "container",
+        "pod",
+        "recorder"
+      ],
+      "properties": {
+        "namespace": {
+          "description": "The fixed scratch namespace, made by the repository's own manifests with its network policies, its postgres ServiceAccount and the Role upgrade-check runs as. Emptied by each run; a run that finds anything there stops.",
+          "$ref": "#/$defs/name"
+        },
+        "container": {
+          "description": "The container in app.deployment whose image is the one running now: the copy is recorded with it first.",
+          "$ref": "#/$defs/name"
+        },
+        "pod": {
+          "description": "The app's pod, a JSON file in the repository (as backups/upgrade-app.json). Its strings may hold ${IMAGE}, ${DB_HOST} (the restore's PostgreSQL, by address: the pod gets no DNS), ${SECRET} (the run's Secret: db-password, admin-secret) and ${ADMIN_ID} (an admin id new for each image). Ready when its readiness probe says so.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]+\\.json$"
+        },
+        "recorder": {
+          "description": "The image that reads what the app holds and compares two readings. record's output is a JSON object, with version when it knows one; compare exits 0 when nothing vanished or changed, 1 when something did, and prints only what may be shown.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "image",
+            "record",
+            "compare"
+          ],
+          "properties": {
+            "image": {
+              "type": "string",
+              "minLength": 1
+            },
+            "record": {
+              "description": "record's arguments; ${APP_HOST} is the app pod's address. It gets ADMIN_ID and ADMIN_SECRET in its environment.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "compare": {
+              "description": "compare's arguments; ${BEFORE} and ${AFTER} are the two records' files.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "version_query": {
+          "description": "A query whose one value, after the candidate started, must be the version its record says: the database migrated to it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "error": {
+          "description": "What marks an error line in the app's log, as text in the line (default ' ERROR ').",
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "$defs": {
