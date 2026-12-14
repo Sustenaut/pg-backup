@@ -169,6 +169,14 @@ class Database:
         return self.server.kubectl("-n", namespace, "exec", "restore", "--",
                                    "psql", "-h", SOCKET, "-U", c.user, "-d", c.database, "-Atc", query).strip()
 
+    def scratch_secret(self, namespace: str, statement: str) -> None:
+        """A statement that holds a secret, on the scratch restore's standard input: never on a
+        command line, where the node's process list and an audit log would show it."""
+        c = self.config
+        self.server.kubectl("-n", namespace, "exec", "-i", "restore", "--",
+                            "psql", "-h", SOCKET, "-U", c.user, "-d", c.database, "-At",
+                            "-v", "ON_ERROR_STOP=1", "-f", "-", input=statement + "\n")
+
     def missing(self, rows: str) -> list[str]:
         names = {line.split(" ", 1)[0] for line in rows.splitlines() if line}
         return [name for name in self.config.check["required"] if name not in names]
@@ -184,13 +192,14 @@ def side_by_side(restored: str, live: str) -> list[str]:
 
 def restore(config: Config, server: Server, target_text: str, say: Callable[[str], None] = print,
             clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-            into: str | None = None) -> str:
+            into: str | None = None, facts: dict[str, str] | None = None) -> str:
     """Restores into a new scratch namespace and returns its name. A failure after the
     namespace exists carries its name as .namespace, so the drill can delete it. With into, it
     restores into that existing namespace instead (upgrade-check's fixed one, which the caller
-    empties), its PostgreSQL listening on the pod's address too, and compares nothing with live."""
+    empties), its PostgreSQL listening on the pod's address too, and compares nothing with live.
+    facts, when given, gets the base backup the copy came from (backup, backup_time)."""
     if into is not None:
-        return _restore(config, server, target_text, into, lambda: None, say, clock, sleep, fixed=True)
+        return _restore(config, server, target_text, into, lambda: None, say, clock, sleep, fixed=True, facts=facts)
     namespace = f"{config.namespace}-restore-{stamp()}"
     created = False
 
@@ -199,7 +208,7 @@ def restore(config: Config, server: Server, target_text: str, say: Callable[[str
         created = True
 
     try:
-        return _restore(config, server, target_text, namespace, made, say, clock, sleep)
+        return _restore(config, server, target_text, namespace, made, say, clock, sleep, facts=facts)
     except (Stop, ServerError) as error:
         error.namespace = namespace if created else None
         raise
@@ -207,7 +216,7 @@ def restore(config: Config, server: Server, target_text: str, say: Callable[[str
 
 def _restore(config: Config, server: Server, target_text: str, namespace: str, made: Callable[[], None],
              say: Callable[[str], None], clock: Callable[[], float], sleep: Callable[[float], None],
-             fixed: bool = False) -> str:
+             fixed: bool = False, facts: dict[str, str] | None = None) -> str:
     target = parse_target(target_text)
     shown = "latest" if target is None else pg_time(target)
     jsonpath = f'{{.spec.template.spec.containers[?(@.name=="{config.container}")].image}}'
@@ -257,6 +266,9 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
         stop.oldest = oldest
         raise stop
     say(f"   base backup {backup}")
+    if facts is not None:
+        facts["backup"] = backup
+        facts["backup_time"] = next((str(e["time"]) for e in backups if e.get("backup_name") == backup), "")
     in_pod(f'wal-g backup-fetch "$PGDATA" {shlex.quote(backup)} >/dev/null')
     took("base backup fetched", step)
 

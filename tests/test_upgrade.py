@@ -9,6 +9,10 @@ from pytest_bdd import given, parsers, scenarios, when
 
 from pg_backup import cli
 from pg_backup.config import load
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from pg_backup.need import PgDatabase
 from pg_backup.server import InCluster
 from pg_backup.upgrade import upgrade_check
 
@@ -44,6 +48,15 @@ def copied_without_upgrade(ctx, path, source):
 def tries(ctx, candidate):
     ctx.attempt(lambda: sys.exit(upgrade_check(load(), ctx.server, candidate, clock=iter(range(0, 10**6, 3)).__next__,
                                                sleep=lambda s: None, token=lambda n: "t" * n)))
+
+
+@when(parsers.parse('the pg.database need runs the operation "{name}" on "{address}"'))
+def operates(ctx, name, address):
+    """As pubdeploy's `operate` asks it in a Job: the walk's Context in auth, the fake server as
+    the cluster."""
+    walk = SimpleNamespace(root=".", namespace="auth")
+    need = SimpleNamespace(name="pg.database:postgres", params={})
+    ctx.attempt(lambda: PgDatabase(server=lambda: ctx.server, now=lambda: datetime(2026, 11, 6, 7, 40, tzinfo=timezone.utc)).operate(need, walk, name, address, say=lambda line: None))
 
 
 @when(parsers.parse('kubectl runs in the cluster with "{words}"'))

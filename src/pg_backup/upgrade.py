@@ -20,6 +20,7 @@ import json
 import re
 import secrets
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -66,6 +67,7 @@ class Run:
         self.clock, self.sleep, self.token = clock, sleep, token
         self.up = config.upgrade or {}
         self.ns = self.up.get("namespace", "")
+        self.image_ids: dict[str, str] = {}
 
     def kubectl(self, *args: str, input: str | None = None, check: bool = True) -> str:
         return self.server.kubectl("-n", self.ns, *args, input=input, check=check)
@@ -133,6 +135,11 @@ class Run:
             shown = "\n".join(f"   {line}" for line in sorted(error_lines(log, mark))[:20])
             raise Stop(1, f"the app with {image} didn't get ready in {READY}" + (f"; its error lines:\n{shown}" if shown else ""))
         self.say(f"   ready: {round(self.clock() - step)} s")
+        # The image as the node pulled it, by digest: what a record of the run keeps.
+        container = self.up["container"]
+        self.image_ids[which] = self.kubectl(
+            "get", "pod", "app", "-o", f'jsonpath={{.status.containerStatuses[?(@.name=="{container}")].imageID}}',
+            check=False).strip()
         host = self.address("app")
         code, out = self.finished(*self._record(f"record-{which}", host, admin_id))
         if code != 0:
@@ -164,8 +171,14 @@ class Run:
 
 def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[[str], None] = print,
                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-                  token: Callable[[int], str] = secrets.token_hex, root: Path = Path(".")) -> int:
-    """0 passed, 1 failed (each reason said), 2 couldn't run. Stop for what stops it early."""
+                  token: Callable[[int], str] = secrets.token_hex, root: Path = Path("."),
+                  facts: dict[str, str] | None = None,
+                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
+    """0 passed, 1 failed (each reason said), 2 couldn't run. Stop for what stops it early.
+    facts, when given, gets what a record of the run keeps: the live and candidate images (by
+    digest, as each app pod pulled them), the base backup the copy came from and its time, and
+    when the restore finished (the copy holds the archive up to then)."""
+    facts = {} if facts is None else facts
     if not config.upgrade:
         raise Stop(2, "backups/pg-backup.json has no upgrade block: nothing says how to try a candidate")
     if not re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?", candidate):
@@ -185,19 +198,23 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
                           f"jsonpath={jsonpath}").strip()
     if not live:
         raise Stop(2, f"no container {up['container']} in deployment {config.app['deployment']} (namespace {config.namespace})")
+    facts.update({"live": live, "candidate": candidate})
     start = clock()
     failures: list[str] = []
     try:
-        restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns)
+        restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns, facts=facts)
+        facts["restored_at"] = now().strftime("%Y-%m-%dT%H:%M:%SZ")
         db_host = run.address("restore")
         password = token(24)
-        Database(config, server).scratch(run.ns, f"alter user \"{config.user}\" password '{password}'")
+        Database(config, server).scratch_secret(run.ns, f"alter user \"{config.user}\" password '{password}';")
         run.kubectl("apply", "-f", "-", input=json.dumps({
             "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
             "metadata": {"name": RUN_SECRET, "namespace": run.ns},
             "stringData": {"db-password": password, "admin-secret": token(24)}}))
         before, live_errors = run.phase(template, live, db_host, "before")
         after, errors = run.phase(template, candidate, db_host, "after")
+        facts.update({"live_image_id": run.image_ids.get("before", ""),
+                      "candidate_image_id": run.image_ids.get("after", "")})
 
         say("== What the candidate changed")
         query = up.get("version_query")

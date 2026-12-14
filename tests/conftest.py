@@ -222,6 +222,14 @@ def read_json_key(ctx, name, key, wanted):
     raise AssertionError(f"no input {name} read has {key} {wanted}: {show(seen)}")
 
 
+@then(parsers.parse('"{name}" read input matching "{pattern}"'))
+def read_input_matching(ctx, name, pattern):
+    """Some input the stand-in read, as text, matches the pattern."""
+    inputs = [run["input"] if isinstance(run["input"], str) else (run["input"] or b"").decode()
+              for run in _runs(ctx, name)]
+    assert any(matches(pattern, text) for text in inputs if text), f"no input {name} read matches {pattern!r}"
+
+
 @then(parsers.parse('"{name}" was not run with arguments matching "{pattern}"'))
 def not_run_matching(ctx, name, pattern):
     runs = [" ".join(run["args"]) for run in _runs(ctx, name)]

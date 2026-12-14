@@ -21,6 +21,10 @@ Feature: The pg.database need type
     And the result's "schema.type" is "object"
     And the result's "schema.additionalProperties" is "false"
 
+  Scenario: It offers upgrade-check as a read operation
+    When the need type "pg-database" is found through pyproject.toml's entry point
+    Then the result's "operations.upgrade-check" is "read"
+
   Scenario: Its settings are the statefulset, the backups file and the container
     When the need type's settings are listed
     Then the result is "["backups", "container", "statefulset"]"
