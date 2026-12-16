@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - name: Build the image
-        uses: Sustenaut/pubhost/actions/docker-build@b20e4c3cbfcc92c94ae61d30a9afa576b9efc1c3 # v0.5.0
+        uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
         with:
           tags: pg-backup:check
           scope: pg-backup-pg16
