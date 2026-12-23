@@ -133,6 +133,71 @@
         }
       }
     },
+    "slots": {
+      "description": "Two slots (an active database and a standby, each with its own StatefulSet, WAL-G prefix and app): which one a command works on. Without it there is one database, as statefulset, wal.prefix and app say.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "active",
+        "each"
+      ],
+      "properties": {
+        "active": {
+          "description": "Where the live cluster says which slot serves: a ConfigMap key holding a slot's name.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "configmap",
+            "key"
+          ],
+          "properties": {
+            "configmap": {
+              "$ref": "#/$defs/name"
+            },
+            "key": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        "each": {
+          "description": "Every slot, with what replaces statefulset, wal.prefix and app for it.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "statefulset",
+              "prefix",
+              "deployment",
+              "selector"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "statefulset": {
+                "$ref": "#/$defs/name"
+              },
+              "prefix": {
+                "description": "WALG_GS_PREFIX's path in the bucket.",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._/-]*[a-z0-9]$"
+              },
+              "deployment": {
+                "$ref": "#/$defs/name"
+              },
+              "selector": {
+                "description": "Its pods' label selector, such as app=keycloak.",
+                "type": "string",
+                "pattern": "^[a-z0-9./-]+=[a-z0-9._-]+$"
+              }
+            }
+          }
+        }
+      }
+    },
     "check": {
       "description": "What a restore must contain. query returns one row per thing, its name first and a count after a space; every name in required must be among them.",
       "type": "object",

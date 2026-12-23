@@ -247,3 +247,24 @@ def run_in_order(ctx, name, docstring):
             at += 1
         assert at < len(runs), f"no run of {name} after the ones before matches {pattern!r}: {runs}"
         at += 1
+
+def _edit_backups(change):
+    path = Path("backups/pg-backup.json")
+    data = json.loads(path.read_text())
+    change(data)
+    path.write_text(json.dumps(data))
+
+
+@given(parsers.parse('pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet '
+                     'postgres-b, prefix keycloak-b), the active one in ConfigMap "{configmap}" under "{key}"'))
+def two_slots(configmap, key):
+    def change(data):
+        data["slots"] = {
+            "active": {"configmap": configmap, "key": key},
+            "each": [
+                {"name": "a", "statefulset": "postgres", "prefix": "keycloak", "deployment": "keycloak-a",
+                 "selector": "sustenaut.eu/slot=a"},
+                {"name": "b", "statefulset": "postgres-b", "prefix": "keycloak-b", "deployment": "keycloak-b",
+                 "selector": "sustenaut.eu/slot=b"},
+            ]}
+    _edit_backups(change)

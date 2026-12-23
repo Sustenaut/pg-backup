@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -79,6 +79,8 @@ class Config:
     app: dict
     check: dict
     upgrade: dict | None = None
+    slots: dict | None = None
+    slot: str | None = None  # the slot this Config is for, once for_slot chose one
 
     @property
     def pod(self) -> str:
@@ -90,6 +92,23 @@ class Config:
 
     def is_scratch(self, namespace: str) -> bool:
         return re.match(self.scratch_pattern, namespace) is not None
+
+    def slot_names(self) -> list[str]:
+        return [s["name"] for s in (self.slots or {}).get("each", [])]
+
+    def for_slot(self, name: str) -> "Config":
+        """This file as it reads for one slot: its StatefulSet, WAL-G prefix and app."""
+        found = [s for s in (self.slots or {}).get("each", []) if s["name"] == name]
+        if not found:
+            names = ", ".join(self.slot_names()) or "none: pg-backup.json has no slots"
+            raise ConfigError(f"no slot {name!r} in pg-backup.json (its slots: {names})")
+        s = found[0]
+        return replace(self, statefulset=s["statefulset"], wal={**self.wal, "prefix": s["prefix"]},
+                       app={"deployment": s["deployment"], "selector": s["selector"]}, slot=name)
+
+    def slot_of(self, statefulset: str) -> str | None:
+        """The slot whose StatefulSet this is, if any."""
+        return next((s["name"] for s in (self.slots or {}).get("each", []) if s["statefulset"] == statefulset), None)
 
     def scratch(self, namespace: str) -> str | None:
         """A scratch restore's namespace named on the command line, made again from this
@@ -113,6 +132,13 @@ def load(path: Path = FILE) -> Config:
         # before "-restore-": a live one holding it would read as another's.
         problems = [f"pg-backup.json.namespace: {data['namespace']!r} holds -restore-, which only a "
                     "drill's scratch namespace may"]
+    if not problems and "slots" in data:
+        names = [s["name"] for s in data["slots"]["each"]]
+        sets = [s["statefulset"] for s in data["slots"]["each"]]
+        prefixes = [s["prefix"] for s in data["slots"]["each"]]
+        for what, values in (("name", names), ("statefulset", sets), ("prefix", prefixes)):
+            if len(set(values)) != len(values):
+                problems.append(f"pg-backup.json.slots.each: two slots share a {what}: one slot must never be another's")
     if problems:
         raise ConfigError("\n".join([f"{path} doesn't match pg-backup's schema:", *problems]))
     data.pop("$schema", None)

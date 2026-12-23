@@ -79,6 +79,12 @@ Feature: The pg.database need type
     Then the result's "state" is "drift"
     And the result's "summary" is "backups/pg-backup.json says statefulset postgres, the need db"
 
+  Scenario: A slot's StatefulSet is checked with that slot's settings
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the need's "statefulset" is "postgres-b"
+    When the need is checked
+    Then "kubectl" was run with "-n auth logs postgres-b-0 -c wal-g --tail=50"
+
   Scenario Outline: A StatefulSet that isn't there, isn't ready or can't be read
     Given kubectl answers "get statefulset" with:
       | exit   | stdout   | stderr   |

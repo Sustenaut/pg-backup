@@ -163,6 +163,14 @@ server as `root@<server>` over ssh and runs `k3s kubectl` there.
 
 A bad `backups/pg-backup.json` is exit 2 for every command.
 
+**Two slots.** For a service with an active database and a standby (Sustenaut/auth's two-slot
+deploy), `slots` in pg-backup.json lists each slot with its own `statefulset`, WAL-G `prefix`,
+`deployment` and `selector`, and names the ConfigMap key (`slots.active`) where the live
+cluster says which slot serves. `drill`, `restore`, `promote`, `clean` and `upgrade-check` then
+work on the serving slot, or on the one `--slot NAME` names, and their first line says which,
+with its StatefulSet and prefix. Two slots never share a name, a StatefulSet or a prefix, so one
+slot's restore never reads or writes another's archive. `--slot` without `slots` is refused.
+
 - **restore** makes `<namespace>-restore-<time>`, closed to all traffic by a network policy,
   copies the WAL Secret's encryption key into it, and runs the image the live StatefulSet runs,
   as that namespace's own `postgres`: the live `wal.credential`, acting as `wal.restore_account`
