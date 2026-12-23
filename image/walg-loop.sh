@@ -5,6 +5,9 @@
 # doing, which the server's logs keep:
 #   {"fact": "wal_archive", "last_archived_time": ..., "failed_count": ..., "last_backup": ...}
 # WAL itself is archived by PostgreSQL's archive_command, not here.
+# With two slots (pgbackup-active), a standby takes no base backup and its status line says
+#   {"fact": "wal_archive", "slot": ..., "standby": true}
+# and the moment it becomes active it takes a base backup at once, whatever the hour.
 set -u
 base_at=${PGBACKUP_BASE_AT:-0247}
 every=${PGBACKUP_STATUS_EVERY:-5}
@@ -23,7 +26,21 @@ backup() {
 }
 
 minute=0
+was=active
 while true; do
+  if ! pgbackup-active; then
+    was=standby
+    if [ $((minute % every)) -eq 0 ]; then
+      printf '{"fact": "wal_archive", "slot": "%s", "standby": true}\n' "${PGBACKUP_SLOT:-}"
+    fi
+    minute=$((minute + 1))
+    sleep 60
+    continue
+  fi
+  if [ "$was" = standby ]; then
+    was=active
+    rm -f "$state/last-backup-day" "$state/last-backup"
+  fi
   today=$(date -u +%Y-%m-%d)
   if [ "$(cat "$state/last-backup-day" 2>/dev/null)" != "$today" ] &&
      { [ ! -f "$state/last-backup" ] || [ "$(date -u +%H%M)" -ge "$base_at" ]; }; then
@@ -33,7 +50,8 @@ while true; do
     psql -Atc "select json_build_object('fact', 'wal_archive', 'last_archived_wal', last_archived_wal,
       'last_archived_time', last_archived_time, 'failed_count', failed_count, 'last_failed_time', last_failed_time,
       'pg_wal_bytes', (select sum(size) from pg_ls_waldir()),
-      'last_backup', nullif('$(cat "$state/last-backup" 2>/dev/null)', ''))::text from pg_stat_archiver" ||
+      'last_backup', nullif('$(cat "$state/last-backup" 2>/dev/null)', ''),
+      'slot', nullif('${PGBACKUP_SLOT:-}', ''))::text from pg_stat_archiver" ||
       echo '{"fact": "wal_archive", "ok": false}'
   fi
   minute=$((minute + 1))

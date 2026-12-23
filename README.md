@@ -89,6 +89,14 @@ is Sustenaut's sign-in database.
    `PGBACKUP_BASE_AT` (HHMM, UTC, by default `0247`) sets the nightly base backup, and
    `PGBACKUP_STATUS_EVERY` (minutes, by default 5) the status line:
    `{"fact": "wal_archive", "last_archived_time": …, "failed_count": …, "last_backup": …}`.
+
+   **Two slots** (an active PostgreSQL and a standby, each with its own WAL-G prefix): set
+   `PGBACKUP_SLOT` (this instance's slot) and `PGBACKUP_ACTIVE_FILE` (a mounted ConfigMap key
+   holding the active slot's name) on both containers, and use
+   `archive_command=/usr/local/bin/wal-push-active %p`. Only the active slot pushes WAL and takes
+   base backups. A standby's archive_command fails, so PostgreSQL keeps its WAL. Its status line
+   is `{"fact": "wal_archive", "slot": …, "standby": true}`, which `pg.database` reads as ready.
+   When the file names it, it starts archiving and takes a base backup at once, with no restart.
 5. **A drill,** right after the change that switches the pod deploys: `./backups/pg-backup drill --wait`.
 
 Times meant for people (retry times, what a drill restored to) are in the laptop's own time zone,

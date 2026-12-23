@@ -160,6 +160,11 @@ def status_lines(ctx, datatable):
     ctx.walk.kubectl.answers["logs"] = Ran(0, "\n".join(ctx.status))
 
 
+@given("the wal-g sidecar's status lines are:")
+def status_lines(ctx, docstring):
+    ctx.status = docstring.splitlines()
+
+
 @given("the wal-g sidecar prints:")
 def sidecar_prints(ctx, docstring):
     ctx.walk.kubectl.answers["logs"] = Ran(0, docstring)

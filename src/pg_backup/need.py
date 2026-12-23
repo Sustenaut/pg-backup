@@ -142,6 +142,10 @@ def archive_state(facts: list[dict], now: datetime) -> tuple[str, str, str]:
         return ("unknown", f"the sidecar prints no status in its last {TAIL} lines: is the pod on pg-backup's image?",
                 "deploy the pod with pg-backup's image and walg-loop beside PostgreSQL (pg-backup's README, The pod)")
     last = facts[-1]
+    if last.get("standby") is True:
+        # A standby slot (image/pgbackup-active) archives nothing on purpose: another slot serves.
+        slot = last.get("slot") or "?"
+        return "ready", f"standby: slot {slot} archives nothing while another slot serves", ""
     previous = facts[-2] if len(facts) > 1 else None
     if last.get("ok") is False:
         return "drift", "the wal-g sidecar could not ask PostgreSQL how archiving goes", see_log
