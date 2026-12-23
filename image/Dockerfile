@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ADD --chmod=0755 --checksum=sha256:8015836f246a978f27b31a2462eac7765312558ae5b11ac033322b555abf9e22 \
     https://github.com/wal-g/wal-g/releases/download/v3.0.9/wal-g-pg-24.04-amd64 /usr/local/bin/wal-g
 COPY --chmod=0755 walg-loop.sh /usr/local/bin/walg-loop
+COPY --chmod=0755 pgbackup-active.sh /usr/local/bin/pgbackup-active
+COPY --chmod=0755 wal-push-active.sh /usr/local/bin/wal-push-active
 # Uploads compress with brotli: pg-backup's restore reads segments by that name.
 ENV WALG_COMPRESSION_METHOD=brotli
 # PostgreSQL's own user, which owns the data directory and /var/run/postgresql: the image's

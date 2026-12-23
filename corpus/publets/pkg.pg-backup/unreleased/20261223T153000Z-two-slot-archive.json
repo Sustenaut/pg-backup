@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "Two slots: with PGBACKUP_SLOT and PGBACKUP_ACTIVE_FILE (a mounted file naming the active slot), only the active slot archives: the image's wal-push-active (archive_command) pushes with WAL-G on the active slot and fails on a standby so PostgreSQL keeps its WAL; walg-loop takes no base backup while standby, prints {\"fact\": \"wal_archive\", \"slot\", \"standby\": true, \"pg_wal_bytes\"}, and takes a base backup at once when its slot becomes active, with no restart; pg.database reads a standby line as ready. With neither variable set nothing changes"
+}

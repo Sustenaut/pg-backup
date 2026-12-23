@@ -166,6 +166,25 @@ Feature: The pg.database need type
     Then the result's "state" is "unknown"
     And the result's "summary" is "the sidecar prints no status in its last 50 lines: is the pod on pg-backup's image?"
 
+  Scenario: A standby slot that archives nothing on purpose is ready
+    Given the wal-g sidecar's status lines are:
+      """
+      {"fact": "wal_archive", "slot": "b", "standby": true}
+      """
+    When the archive's state is read from the status lines
+    Then the result's "0" is "ready"
+    And the result's "1" is "standby: slot b archives nothing while another slot serves"
+
+  Scenario: A slot that has just become active is judged as any database
+    Given the wal-g sidecar's status lines are:
+      """
+      {"fact": "wal_archive", "slot": "b", "standby": true}
+      {"fact": "wal_archive", "slot": "b", "last_archived_time": null, "failed_count": 0, "pg_wal_bytes": 1, "last_backup": null}
+      """
+    When the archive's state is read from the status lines
+    Then the result's "0" is "drift"
+    And the result's "1" is "no base backup yet"
+
   Scenario: An old archive time is fine while nothing is written
     Given the wal-g sidecar's status lines are the healthy one with:
       | last_archived_time          |
