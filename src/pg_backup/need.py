@@ -268,6 +268,8 @@ class PgDatabase:
         if config.namespace != ctx.namespace:
             return None, ("drift", f"{backups} says namespace {config.namespace}, the deploy {ctx.namespace}",
                           f"make {backups}'s namespace the deploy block's")
+        if config.slot_of(statefulset):
+            return config.for_slot(config.slot_of(statefulset)), None
         if config.statefulset != statefulset:
             return None, ("drift", f"{backups} says statefulset {config.statefulset}, the need {statefulset}",
                           f"give the need statefulset {config.statefulset}, or fix {backups}")
