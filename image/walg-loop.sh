@@ -6,7 +6,7 @@
 #   {"fact": "wal_archive", "last_archived_time": ..., "failed_count": ..., "last_backup": ...}
 # WAL itself is archived by PostgreSQL's archive_command, not here.
 # With two slots (pgbackup-active), a standby takes no base backup and its status line says
-#   {"fact": "wal_archive", "slot": ..., "standby": true}
+#   {"fact": "wal_archive", "slot": ..., "standby": true, "pg_wal_bytes": ...}
 # and the moment it becomes active it takes a base backup at once, whatever the hour.
 set -u
 base_at=${PGBACKUP_BASE_AT:-0247}
@@ -31,7 +31,9 @@ while true; do
   if ! pgbackup-active; then
     was=standby
     if [ $((minute % every)) -eq 0 ]; then
-      printf '{"fact": "wal_archive", "slot": "%s", "standby": true}\n' "${PGBACKUP_SLOT:-}"
+      # pg_wal_bytes: a standby keeps its WAL (wal-push-active fails), so growth shows here.
+      wal=$(psql -Atc "select coalesce(sum(size), 0) from pg_ls_waldir()" 2>/dev/null) || wal=null
+      printf '{"fact": "wal_archive", "slot": "%s", "standby": true, "pg_wal_bytes": %s}\n' "${PGBACKUP_SLOT:-}" "${wal:-null}"
     fi
     minute=$((minute + 1))
     sleep 60

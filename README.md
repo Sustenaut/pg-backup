@@ -95,8 +95,10 @@ is Sustenaut's sign-in database.
    holding the active slot's name) on both containers, and use
    `archive_command=/usr/local/bin/wal-push-active %p`. Only the active slot pushes WAL and takes
    base backups. A standby's archive_command fails, so PostgreSQL keeps its WAL. Its status line
-   is `{"fact": "wal_archive", "slot": …, "standby": true}`, which `pg.database` reads as ready.
-   When the file names it, it starts archiving and takes a base backup at once, with no restart.
+   is `{"fact": "wal_archive", "slot": …, "standby": true, "pg_wal_bytes": …}`, which `pg.database`
+   reads as ready. While standby, PostgreSQL's own log says "archive command failed" about once a
+   minute: that is the standby keeping its WAL, not a fault. When the file names it, it starts
+   archiving (the kept WAL first) and takes a base backup at once, with no restart.
 5. **A drill,** right after the change that switches the pod deploys: `./backups/pg-backup drill --wait`.
 
 Times meant for people (retry times, what a drill restored to) are in the laptop's own time zone,

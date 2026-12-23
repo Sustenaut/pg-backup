@@ -9,5 +9,5 @@ if [ -z "${PGBACKUP_SLOT:-}" ] && [ -z "${PGBACKUP_ACTIVE_FILE:-}" ]; then
   exit 0
 fi
 [ -n "${PGBACKUP_SLOT:-}" ] && [ -n "${PGBACKUP_ACTIVE_FILE:-}" ] || exit 1
-active=$(tr -d ' \n' < "$PGBACKUP_ACTIVE_FILE" 2>/dev/null) || exit 1
+active=$(tr -d '[:space:]' < "$PGBACKUP_ACTIVE_FILE" 2>/dev/null) || exit 1
 [ "$active" = "$PGBACKUP_SLOT" ]
