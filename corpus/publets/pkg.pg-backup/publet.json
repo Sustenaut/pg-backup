@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.4.2 is released as v0.4.2 from commit 78948730298314a33bdda28939b2e6977a8b4f41.",
+      "content": "pg-backup 0.4.3 is released as v0.4.3 from commit af0205d15cb10ea426eab82cc200abcb896ecd36.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.4.2",
+            "0.4.3",
             "pg-backup --version",
-            "pg-backup 0.4.2",
-            "v0.4.2",
-            "78948730298314a33bdda28939b2e6977a8b4f41"
+            "pg-backup 0.4.3",
+            "v0.4.3",
+            "af0205d15cb10ea426eab82cc200abcb896ecd36"
           ]
         ]
       },
-      "scope": "the published release v0.4.2 of pg-backup",
+      "scope": "the published release v0.4.3 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "78948730298314a33bdda28939b2e6977a8b4f41"
+          "revision": "af0205d15cb10ea426eab82cc200abcb896ecd36"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.4.2 was released on 2026-12-14 from commit 78948730298314a33bdda28939b2e6977a8b4f41 with these changes.",
+      "content": "pg-backup 0.4.3 was released on 2026-12-23 from commit af0205d15cb10ea426eab82cc200abcb896ecd36 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,27 +58,27 @@
         "rows": [
           [
             "added",
-            "pg.database offers the operation upgrade-check (operations = {\"upgrade-check\": \"read\"}, operate(need, ctx, name, address)), so pubdeploy's operate and the convergence engine run it in a Job as the cluster's ServiceAccount: ready when it passed, drift when it failed, unknown when it couldn't run, with the run's lines and its facts (live and candidate images by digest, the base backup the copy came from and its time, when the restore finished) as details"
+            "Two slots: with PGBACKUP_SLOT and PGBACKUP_ACTIVE_FILE (a mounted file naming the active slot), only the active slot archives: the image's wal-push-active (archive_command) pushes with WAL-G on the active slot and fails on a standby so PostgreSQL keeps its WAL; walg-loop takes no base backup while standby, prints {\"fact\": \"wal_archive\", \"slot\", \"standby\": true, \"pg_wal_bytes\"}, and takes a base backup at once when its slot becomes active, with no restart; pg.database reads a standby line as ready. With neither variable set nothing changes"
           ],
           [
-            "security",
-            "upgrade-check sets the restored copy's throwaway password through psql's standard input, never its command line, where the node's process list and an audit log would show it"
+            "added",
+            "Two slots: pg-backup.json's optional slots block lists each slot's StatefulSet, WAL-G prefix, deployment and selector, and the ConfigMap key where the live cluster names the serving slot; drill, restore, promote, clean and upgrade-check work on the serving slot or the one --slot names and say which; no two slots share a name, StatefulSet or prefix; pg.database checks a slot's StatefulSet with that slot's settings"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.2 of pg-backup",
+      "scope": "the published release v0.4.3 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "78948730298314a33bdda28939b2e6977a8b4f41"
+          "revision": "af0205d15cb10ea426eab82cc200abcb896ecd36"
         }
       ]
     }
   },
-  "created": "2026-12-14T00:00:00Z",
+  "created": "2026-12-23T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

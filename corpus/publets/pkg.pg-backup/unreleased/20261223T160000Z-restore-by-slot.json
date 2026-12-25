@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "Two slots: pg-backup.json's optional slots block lists each slot's StatefulSet, WAL-G prefix, deployment and selector, and the ConfigMap key where the live cluster names the serving slot; drill, restore, promote, clean and upgrade-check work on the serving slot or the one --slot names and say which; no two slots share a name, StatefulSet or prefix; pg.database checks a slot's StatefulSet with that slot's settings"
-}
