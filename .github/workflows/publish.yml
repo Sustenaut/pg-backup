@@ -1,9 +1,8 @@
-# Attaches a release's wheel and pushes its images. pubrel's release workflow, in main, tags
-# the version pyproject.toml holds and creates its GitHub release once it is published; when
-# main's run finishes, this builds that tag's wheel and uploads it as
-# pg_backup-X.Y.Z-py3-none-any.whl, the name backups/pg-backup pins, and pushes
-# ghcr.io/sustenaut/pg-backup:X.Y.Z-pg16. A release that already has both, or a version not yet
-# released, does nothing. Run it by hand to attach a release's wheel or image again.
+# Pushes a release's image. pubrel's release workflow, in main, tags the version pyproject.toml
+# holds and creates its GitHub release once it is published; when main's run finishes, this
+# builds that tag's image and pushes ghcr.io/sustenaut/pg-backup:X.Y.Z-pg16. An image already
+# there, or a version not yet released, does nothing. Run it by hand to push a release's image
+# again. The release's wheel is wheel.yml's: two workflows uploading it raced on 0.4.3.
 name: publish
 
 on:
@@ -24,7 +23,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,19 +46,6 @@ jobs:
           else
             echo "v$version is not released"
             echo "released=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Attach the wheel, if the release has none
-        if: steps.release.outputs.released == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          wheel="pg_backup-$VERSION-py3-none-any.whl"
-          if gh release view "v$VERSION" --json assets --jq '.assets[].name' | grep -qx "$wheel"; then
-            echo "$wheel already attached"
-          else
-            python -m pip wheel --quiet --no-deps . -w dist
-            gh release upload "v$VERSION" "dist/$wheel"
           fi
       - name: Build the image
         if: steps.release.outputs.released == 'true'

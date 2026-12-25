@@ -213,7 +213,7 @@ pubrel versions it by what changed: each pull request that changes code records 
 `pubrel add`, and `pubrel prepare` cuts a release pull request. On that pull request, set
 `consumer/pg-backup`'s `version=` to the new version (pubrel moves only pyproject.toml; the suite
 fails until they match), so a repository copying it from the tag runs that release. Merging it tags the release,
-and the publish workflow attaches the wheel `backups/pg-backup` pins and pushes the image.
+the wheel workflow attaches the wheel `backups/pg-backup` pins, and the publish workflow pushes the image.
 [CHANGELOG.md](CHANGELOG.md) lists every release.
 
 Apache-2.0.
