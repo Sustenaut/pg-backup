@@ -4,7 +4,7 @@
   "ci": {
     "language": "python",
     "release": {
-      "pubrel": "0.10.2"
+      "pubrel": "0.10.3"
     }
   },
   "protect": {
