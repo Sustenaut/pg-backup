@@ -10,3 +10,6 @@ __pycache__/
 
 # Local secrets, such as the Bitwarden token ./with-secrets reads: never committed.
 .env
+
+# Python's coverage, run by hand.
+.coverage
