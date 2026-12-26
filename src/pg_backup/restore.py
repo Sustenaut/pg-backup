@@ -16,10 +16,13 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import signal
 import sys
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Callable
+from typing import Callable, Iterator
 
 from .config import Config
 from .server import Server, ServerError
@@ -32,6 +35,42 @@ class Stop(Exception):
     def __init__(self, code: int, reason: str):
         super().__init__(reason)
         self.code = code
+
+
+class Ended(Stop):
+    """SIGTERM: whoever ran the command ended it before it was done, so it says nothing about
+    what it was checking."""
+
+    def __init__(self) -> None:
+        super().__init__(2, "ended by SIGTERM before it was done")
+
+
+def cleaning_up() -> None:
+    """From here to the end of cleaned_up_when_ended, SIGTERM is ignored."""
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
+@contextmanager
+def cleaned_up_when_ended() -> Iterator[None]:
+    """Within it, SIGTERM raises Ended where the program is, so what a command cleans up it
+    cleans up then too; without it Python stops at once and runs no `finally`. A second SIGTERM
+    changes nothing: the cleaning up is under way. A command that starts cleaning up by itself
+    calls cleaning_up first, so a SIGTERM then can't stop it halfway. Signals reach only the main thread; elsewhere
+    this does nothing."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def ended(number: int, frame: object) -> None:
+        cleaning_up()
+        raise Ended
+
+    before = signal.signal(signal.SIGTERM, ended)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 SOCKET = "/var/run/postgresql"

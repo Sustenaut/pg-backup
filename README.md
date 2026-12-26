@@ -157,7 +157,7 @@ server as `root@<server>` over ssh and runs `k3s kubectl` there.
 | `restore --to T` | To look at, or get back, the database at a moment (`latest`, or a time with its zone) | 0; 3 no base backup before T; 2 bad arguments; 1 anything else |
 | `promote NS` | To put a restore you've checked back as the live database | 0; 1 not promoted, for the reason given; 2 no terminal, or not a scratch namespace |
 | `clean NS` | To delete a scratch restore | 0; 2 not a scratch namespace |
-| `upgrade-check --candidate IMAGE [--in-cluster]` | Before the app's image moves to a new one (in practice the convergence engine, nightly, on a pull request that bumps it): tries the candidate on a restored copy, in the fixed namespace `upgrade.namespace` | 0 `UPGRADE CHECK PASSED`; 1 `UPGRADE CHECK FAILED`, each reason said; 2 can't run (no upgrade block, the namespace not empty, no base backup yet) |
+| `upgrade-check --candidate IMAGE [--in-cluster]` | Before the app's image moves to a new one (in practice the convergence engine, nightly, on a pull request that bumps it): tries the candidate on a restored copy, in the fixed namespace `upgrade.namespace` | 0 `UPGRADE CHECK PASSED`; 1 `UPGRADE CHECK FAILED`, each reason said; 2 can't run (no upgrade block, the namespace not empty, no base backup yet), or ended by SIGTERM, the namespace emptied first |
 | `setup-secrets` | Once, and after a rebuild | 0; 1 |
 | `check` | Any time: checks `backups/pg-backup.json`, touching nothing | 0; 2 |
 

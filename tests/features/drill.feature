@@ -46,6 +46,13 @@ Feature: The restore drill
     And it prints a line matching "403 (the target is under 900 s)"
     And "kubectl" was run with "delete namespace auth-restore-20261106071500 --wait=false"
 
+  Scenario: Ended by SIGTERM, it deletes its namespace and says it isn't done
+    Given SIGTERM reaches it as the server runs "*backup-fetch*"
+    When the drill runs
+    Then the exit code is 2
+    And it prints a line matching "DRILL NOT DONE: ended by SIGTERM before it was done; its namespace is deleted. Run it again."
+    And "kubectl" was run with "delete namespace auth-restore-20261106071500 --wait=false"
+
   Scenario: A latest drill
     When the drill runs to "latest"
     Then it succeeds

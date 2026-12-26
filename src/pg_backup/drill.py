@@ -9,7 +9,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from .config import Config
-from .restore import Stop, backup_time, clean, parse_target, pg_time, restore
+from .restore import (Ended, Stop, backup_time, clean, cleaned_up_when_ended, cleaning_up, parse_target, pg_time,
+                      restore)
 from .server import Server, ServerError
 
 LIMIT = 900  # seconds
@@ -29,20 +30,25 @@ def drill(config: Config, server: Server, target_text: str | None = None, say: C
     start = clock()
     namespace = None
     failure = None
-    try:
-        namespace = restore(config, server, target, say=say)
-    except Stop as error:
-        namespace = getattr(error, "namespace", None)
-        failure = error
-    except ServerError as error:
-        namespace = getattr(error, "namespace", None)
-        failure = Stop(1, f"{error}\n{error.output}".strip())
-    seconds = round(clock() - start)
-    if namespace:
-        clean(config, server, namespace)
+    with cleaned_up_when_ended():
+        try:
+            namespace = restore(config, server, target, say=say)
+        except Stop as error:
+            namespace = getattr(error, "namespace", None)
+            failure = error
+        except ServerError as error:
+            namespace = getattr(error, "namespace", None)
+            failure = Stop(1, f"{error}\n{error.output}".strip())
+        seconds = round(clock() - start)
+        cleaning_up()
+        if namespace:
+            clean(config, server, namespace)
     finished = now()
     stamp = f"{finished.astimezone():%Y-%m-%d} {local(finished)}"
     shown = "latest" if moment is None else f"{moment.astimezone():%Y-%m-%d} {local(moment, seconds=True)}"
+    if isinstance(failure, Ended):
+        say(f"DRILL NOT DONE: {failure}; its namespace is deleted. Run it again.")
+        return NOT_YET
     old_image = getattr(failure, "old_image", None)
     if old_image:
         say(f"DRILL NOT RUN: {config.namespace} still runs {old_image}, not pg-backup's image. "
