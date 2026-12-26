@@ -8,7 +8,7 @@ repository's file) starts on the copy with the image the live app runs, and the 
 it holds; then again with the candidate image, which migrates the copy as a deploy would. It passes
 when the recorder's comparison finds nothing that vanished or changed, the database migrated to the
 version the candidate says (upgrade.version_query), and the candidate's log has no error line the
-live image's didn't have on the same copy. Whatever happens, it empties the namespace after.
+live image's didn't have on the same copy. Whatever happens, it empties the namespace after, a SIGTERM included.
 
 What it prints is what may be shown on a private page: outcomes, counts, the comparison's own
 lines (the recorder decides what they show), and error lines from the app's log. Never a record.
@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Config
-from .restore import Database, Stop, restore
+from .restore import Database, Ended, Stop, cleaned_up_when_ended, cleaning_up, restore
 from .server import Server, ServerError
 
 RUN_SECRET = "upgrade-run"
@@ -76,9 +76,12 @@ class Run:
         names = self.kubectl("get", "pods,secrets,configmaps", "-o", "name").split()
         return sorted(name for name in names if name not in ALWAYS_THERE)
 
-    def empty(self) -> None:
+    def empty(self, wait: bool = True) -> None:
+        """Without wait, the pods are told to go and may take a moment more: a run that was ended
+        has seconds before it is killed, and the Secrets have to go too."""
         wal = self.config.wal
-        self.kubectl("delete", "pods", "--all", "--ignore-not-found", "--wait=true", "--timeout=5m", check=False)
+        how = ("--wait=true", "--timeout=5m") if wait else ("--wait=false",)
+        self.kubectl("delete", "pods", "--all", "--ignore-not-found", *how, check=False)
         self.kubectl("delete", "secret", wal["secret"], RUN_SECRET, RECORDS, "--ignore-not-found", check=False)
         self.kubectl("delete", "configmap", wal["credential"], "--ignore-not-found", check=False)
 
@@ -174,7 +177,8 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
                   token: Callable[[int], str] = secrets.token_hex, root: Path = Path("."),
                   facts: dict[str, str] | None = None,
                   now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
-    """0 passed, 1 failed (each reason said), 2 couldn't run. Stop for what stops it early.
+    """0 passed, 1 failed (each reason said), 2 couldn't run. Stop for what stops it early,
+    a SIGTERM included, once the namespace is emptied.
     facts, when given, gets what a record of the run keeps: the live and candidate images (by
     digest, as each app pod pulled them), the base backup the copy came from and its time, and
     when the restore finished (the copy holds the archive up to then)."""
@@ -201,51 +205,57 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
     facts.update({"live": live, "candidate": candidate})
     start = clock()
     failures: list[str] = []
-    try:
-        restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns, facts=facts)
-        facts["restored_at"] = now().strftime("%Y-%m-%dT%H:%M:%SZ")
-        db_host = run.address("restore")
-        password = token(24)
-        Database(config, server).scratch_secret(run.ns, f"alter user \"{config.user}\" password '{password}';")
-        run.kubectl("apply", "-f", "-", input=json.dumps({
-            "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
-            "metadata": {"name": RUN_SECRET, "namespace": run.ns},
-            "stringData": {"db-password": password, "admin-secret": token(24)}}))
-        before, live_errors = run.phase(template, live, db_host, "before")
-        after, errors = run.phase(template, candidate, db_host, "after")
-        facts.update({"live_image_id": run.image_ids.get("before", ""),
-                      "candidate_image_id": run.image_ids.get("after", "")})
+    wait = True
+    with cleaned_up_when_ended():
+        try:
+            restore(config, server, "latest", say=say, clock=clock, sleep=sleep, into=run.ns, facts=facts)
+            facts["restored_at"] = now().strftime("%Y-%m-%dT%H:%M:%SZ")
+            db_host = run.address("restore")
+            password = token(24)
+            Database(config, server).scratch_secret(run.ns, f"alter user \"{config.user}\" password '{password}';")
+            run.kubectl("apply", "-f", "-", input=json.dumps({
+                "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+                "metadata": {"name": RUN_SECRET, "namespace": run.ns},
+                "stringData": {"db-password": password, "admin-secret": token(24)}}))
+            before, live_errors = run.phase(template, live, db_host, "before")
+            after, errors = run.phase(template, candidate, db_host, "after")
+            facts.update({"live_image_id": run.image_ids.get("before", ""),
+                          "candidate_image_id": run.image_ids.get("after", "")})
 
-        say("== What the candidate changed")
-        query = up.get("version_query")
-        if query:
-            migrated = Database(config, server).scratch(run.ns, query)
-            version = str(after.get("version", "")) if isinstance(after, dict) else ""
-            if migrated != version:
-                failures.append(f"the database is at {migrated or 'no version'}, the candidate says {version or 'none'}")
+            say("== What the candidate changed")
+            query = up.get("version_query")
+            if query:
+                migrated = Database(config, server).scratch(run.ns, query)
+                version = str(after.get("version", "")) if isinstance(after, dict) else ""
+                if migrated != version:
+                    failures.append(f"the database is at {migrated or 'no version'}, the candidate says {version or 'none'}")
+                else:
+                    say(f"   the database migrated to {migrated}")
+            new = sorted(errors - live_errors)
+            if new:
+                failures.append(f"{len(new)} error line(s) the live image didn't log on the same copy:\n"
+                                + "\n".join(f"   {line}" for line in new))
             else:
-                say(f"   the database migrated to {migrated}")
-        new = sorted(errors - live_errors)
-        if new:
-            failures.append(f"{len(new)} error line(s) the live image didn't log on the same copy:\n"
-                            + "\n".join(f"   {line}" for line in new))
-        else:
-            say(f"   no new error lines ({len(live_errors)} the live image logs too)")
-        code, out = run.compare(before, after)
-        for line in out.splitlines():
-            say(f"   {line}")
-        if code == 1:
-            failures.append("the recorder found something that vanished or changed (above)")
-        elif code != 0:
-            failures.append(f"the recorder's comparison couldn't run (exit {code})")
-    except ServerError as error:
-        failures.append(f"{error}\n{error.output}".strip())
-    except Stop as error:
-        if error.code == 3:
-            raise Stop(2, str(error)) from None
-        failures.append(str(error))
-    finally:
-        run.empty()
+                say(f"   no new error lines ({len(live_errors)} the live image logs too)")
+            code, out = run.compare(before, after)
+            for line in out.splitlines():
+                say(f"   {line}")
+            if code == 1:
+                failures.append("the recorder found something that vanished or changed (above)")
+            elif code != 0:
+                failures.append(f"the recorder's comparison couldn't run (exit {code})")
+        except ServerError as error:
+            failures.append(f"{error}\n{error.output}".strip())
+        except Stop as error:
+            if isinstance(error, Ended):
+                wait = False
+                raise
+            if error.code == 3:
+                raise Stop(2, str(error)) from None
+            failures.append(str(error))
+        finally:
+            cleaning_up()
+            run.empty(wait)
     took = round(clock() - start)
     if failures:
         say(f"UPGRADE CHECK FAILED: {live} -> {candidate}, {took} s")

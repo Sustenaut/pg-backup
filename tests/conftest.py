@@ -9,7 +9,9 @@ the server's side of a run."""
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import signal
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -149,6 +151,37 @@ def server_fails(ctx, pattern, what):
 @given(parsers.re(r'the server fails "(?P<pattern>[^"]+)" with "(?P<what>[^"]+)", saying "(?P<output>[^"]+)"'))
 def server_fails_saying(ctx, pattern, what, output):
     ctx.server.on(pattern, ServerError(what, output))
+
+
+@given(parsers.parse('SIGTERM reaches it as the server runs "{pattern}"'))
+def sigterm(ctx, pattern):
+    """The real signal, to this process, as an executor ends a run; once. What the server
+    answered that command before, it still answers."""
+    server, sent = ctx.server, []
+
+    def answer(command):
+        if not sent:
+            sent.append(command)
+            os.kill(os.getpid(), signal.SIGTERM)
+        for other, text in server.answers:
+            if text is not answer and matches(other, command):
+                return text(command) if callable(text) else text
+        return ""
+
+    server.on(pattern, answer)
+
+
+@pytest.fixture(autouse=True)
+def survives_sigterm():
+    """A SIGTERM the code doesn't catch fails its scenario, and not the whole suite."""
+
+    def uncaught(number, frame):
+        raise AssertionError("SIGTERM was not caught")
+
+    before = signal.signal(signal.SIGTERM, uncaught)
+    yield
+    assert signal.getsignal(signal.SIGTERM) is uncaught, "a command left its own SIGTERM handler behind"
+    signal.signal(signal.SIGTERM, before)
 
 
 FROZEN = datetime(2026, 11, 6, 7, 15, tzinfo=timezone.utc)

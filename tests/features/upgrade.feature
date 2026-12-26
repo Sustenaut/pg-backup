@@ -130,6 +130,30 @@ Feature: Trying a candidate image of the app on a restored copy
     And it prints a line matching " - connection refused"
     And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
 
+  Scenario: Ended by SIGTERM, it empties the namespace first, and says nothing of the candidate
+    Given SIGTERM reaches it as the server runs "*get pod app -o*podIP*"
+    When upgrade-check tries "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then it is refused, saying "ended by SIGTERM before it was done"
+    And the refusal's "code" is "2"
+    And "kubectl" was run, in order, with arguments matching:
+      """
+      -n auth-upgrade delete pods --all --ignore-not-found --wait=false
+      -n auth-upgrade delete secret auth-wal upgrade-run upgrade-records --ignore-not-found
+      -n auth-upgrade delete configmap wal-google-credential --ignore-not-found
+      """
+
+  Scenario: A SIGTERM while it empties the namespace doesn't stop it halfway
+    Given SIGTERM reaches it as the server runs "*delete pods --all*"
+    When upgrade-check tries "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then it succeeds
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete configmap wal-google-credential*"
+
+  Scenario: The operation ended by SIGTERM is unknown
+    Given SIGTERM reaches it as the server runs "*get pod app -o*podIP*"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "ended by SIGTERM before it was done"
+
   Scenario: An app pod with no address fails it
     Given the server answers "*get pod app -o*podIP*" with nothing
     When upgrade-check tries "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
