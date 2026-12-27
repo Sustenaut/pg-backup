@@ -16,7 +16,7 @@ This repository holds the pieces a database needs, each released together:
 | `image/` | `ghcr.io/sustenaut/pg-backup:X.Y.Z-pg16`: PostgreSQL 16.14 with WAL-G 3.0.9, CA certificates, and `walg-loop`, which takes the nightly base backup and prints a status line |
 | `terraform/wal-archive/` | The bucket, its account (create and read only, plus deleting WAL-G's own upload chunks), a read-only restore account, and the lifecycle that deletes by age. Neither account has a key: Workload Identity lets the cluster's ServiceAccounts act as them |
 | `src/pg_backup/` | `pg-backup`: restore to a moment into a scratch namespace, drill, put a restore back, and make the archive's encryption key |
-| `consumer/pg-backup` | The script a consuming repository copies to `backups/pg-backup`, pinning one release |
+| `consumer/pg-backup` | The script a consuming repository copies to `backups/pg-backup`, and sets to one release |
 
 Nothing here knows which database it looks after. A consuming repository says so in
 `backups/pg-backup.json`, which pg-backup checks against the schema its release ships
@@ -50,7 +50,8 @@ is Sustenaut's sign-in database.
    act as the read-only restore account, which can never write into the live archive.
 
 2. **The settings:** `backups/pg-backup.json` (the schema says what each one is), and
-   `consumer/pg-backup` copied to `backups/pg-backup`. Check them with
+   `consumer/pg-backup` copied to `backups/pg-backup`, its `version=` set to the
+   [latest release](https://github.com/Sustenaut/pg-backup/releases/latest). Check them with
    `./backups/pg-backup check`, which touches nothing.
 3. **The key,** once: `./backups/pg-backup setup-secrets`, from the repository's root, which
    needs its `./pubsec` and `./with-secrets`, gcloud, and a Bitwarden access token with write
@@ -210,9 +211,9 @@ The tests run against a fake server, so they need neither ssh nor a cluster.
 ## Releases
 
 pubrel versions it by what changed: each pull request that changes code records it with
-`pubrel add`, and `pubrel prepare` cuts a release pull request. On that pull request, set
-`consumer/pg-backup`'s `version=` to the new version (pubrel moves only pyproject.toml; the suite
-fails until they match), so a repository copying it from the tag runs that release. Merging it tags the release,
+`pubrel add`, and `pubrel prepare` cuts a release pull request, by hand or in a release wave. Nothing is
+edited on it: pyproject.toml's version is the only one here, and `consumer/pg-backup` names none until a
+repository that copies it sets one. Merging it tags the release,
 the wheel workflow attaches the wheel `backups/pg-backup` pins, and the publish workflow pushes the image.
 [CHANGELOG.md](CHANGELOG.md) lists every release.
 
