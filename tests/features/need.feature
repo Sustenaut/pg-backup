@@ -79,11 +79,58 @@ Feature: The pg.database need type
     Then the result's "state" is "drift"
     And the result's "summary" is "backups/pg-backup.json says statefulset postgres, the need db"
 
-  Scenario: A slot's StatefulSet is checked with that slot's settings
+  Scenario: A database with slots is checked in the slot that serves
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    When the need is checked
+    Then "kubectl" was run with "-n auth get configmap slot -o json"
+    And "kubectl" was run with "-n auth logs postgres-0 -c wal-g --tail=50"
+    And the result's "state" is "ready"
+    And the result's "summary" matches "postgres (slot a, serving) in auth is ready, *"
+
+  Scenario: The need follows a switch, whichever slot's StatefulSet it names
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the live ConfigMap names slot "b"
+    When the need is checked
+    Then "kubectl" was run with "-n auth get statefulset postgres-b -o json"
+    And "kubectl" was run with "-n auth logs postgres-b-0 -c wal-g --tail=50"
+    And "kubectl" was not run with arguments matching "* postgres-0 *"
+    And the result's "summary" matches "postgres-b (slot b, serving) in auth is ready, *"
+
+  Scenario: The slot that serves is drift while its sidecar says standby
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the live ConfigMap names slot "b"
+    And the wal-g sidecar prints:
+      """
+      {"fact": "wal_archive", "slot": "b", "standby": true, "pg_wal_bytes": 900000000}
+      """
+    When the need is checked
+    Then the result's "state" is "drift"
+    And the result's "summary" is "slot b serves, but its sidecar says standby (slot b): nothing is archived"
+    And the result's "fix" includes "PGBACKUP_ACTIVE_FILE"
+
+  Scenario: A need naming the standby's StatefulSet checks the one serving
     Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
     And the need's "statefulset" is "postgres-b"
     When the need is checked
-    Then "kubectl" was run with "-n auth logs postgres-b-0 -c wal-g --tail=50"
+    Then "kubectl" was run with "-n auth logs postgres-0 -c wal-g --tail=50"
+
+  Scenario Outline: A slot ConfigMap that isn't there, can't be read or names no slot
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And kubectl answers "get configmap" with:
+      | exit   | stdout   | stderr   |
+      | <exit> | <stdout> | <stderr> |
+    When the need is checked
+    Then the result's "state" is "<state>"
+    And the result's "summary" is "<summary>"
+    And "kubectl" was not run with arguments matching "* statefulset *"
+
+    Examples:
+      | exit | stdout                     | stderr                                                   | state   | summary                                                   |
+      | 1    |                            | Error from server (NotFound): configmaps "slot" not found | missing | ConfigMap slot is not in auth, so no slot serves          |
+      | 1    |                            | Error from server (Forbidden): configmaps is forbidden   | unknown | kubectl may not read configmaps in auth                   |
+      | 0    | not json                   |                                                          | unknown | kubectl's answer for ConfigMap slot is not JSON           |
+      | 0    | {"data": {"active": "c"}}  |                                                          | drift   | ConfigMap slot in auth names no slot under active (c)     |
+      | 0    | {"data": {}}               |                                                          | drift   | ConfigMap slot in auth names no slot under active (nothing) |
 
   Scenario Outline: A StatefulSet that isn't there, isn't ready or can't be read
     Given kubectl answers "get statefulset" with:

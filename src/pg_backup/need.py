@@ -135,8 +135,9 @@ def archive_facts(logs: str) -> list[dict]:
     return facts
 
 
-def archive_state(facts: list[dict], now: datetime) -> tuple[str, str, str]:
-    """What the last two status lines say about the archive."""
+def archive_state(facts: list[dict], now: datetime, serving: str | None = None) -> tuple[str, str, str]:
+    """What the last two status lines say about the archive. `serving`: the slot the live ConfigMap
+    says serves, when this is a database with slots, whose sidecar must then not say standby."""
     see_log = "see the wal-g container's log, and PostgreSQL's archive_command"
     if not facts:
         return ("unknown", f"the sidecar prints no status in its last {TAIL} lines: is the pod on pg-backup's image?",
@@ -145,6 +146,12 @@ def archive_state(facts: list[dict], now: datetime) -> tuple[str, str, str]:
     if last.get("standby") is True:
         # A standby slot (image/pgbackup-active) archives nothing on purpose: another slot serves.
         slot = last.get("slot") or "?"
+        if serving:
+            # The pod doesn't see the ConfigMap as the API has it (env, mount, or the kubelet not
+            # synced yet): the database that serves keeps no archive and no base backup.
+            return ("drift", f"slot {serving} serves, but its sidecar says standby (slot {slot}): nothing is archived",
+                    "check the pod's PGBACKUP_SLOT and PGBACKUP_ACTIVE_FILE and the mounted ConfigMap; "
+                    "after a switch, wait for the kubelet's sync and the next status line")
         return "ready", f"standby: slot {slot} archives nothing while another slot serves", ""
     previous = facts[-2] if len(facts) > 1 else None
     if last.get("ok") is False:
@@ -178,7 +185,7 @@ class PgDatabase:
         "type": "object",
         "additionalProperties": False,
         "properties": {
-            "statefulset": {"description": "The database's StatefulSet, as backups/pg-backup.json names it.",
+            "statefulset": {"description": "The database's StatefulSet, as backups/pg-backup.json names it; with slots, any slot's: the check follows the slot that serves.",
                             "type": "string", "default": "postgres",
                             "pattern": "^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$"},
             "backups": {"description": "pg-backup's settings, in the repository.", "type": "string",
@@ -288,16 +295,43 @@ class PgDatabase:
         config, bad = self.settings(need, ctx)
         if bad:
             return result(ctx, *bad)
+        serving = ""
+        if config.slots:
+            config, bad = self.serving(ctx, ns, config)
+            if bad:
+                return result(ctx, *bad)
+            statefulset, serving = config.statefulset, f" (slot {config.slot}, serving)"
         parts = [self.statefulset_state(ctx, ns, statefulset, config, container)]
         if parts[0][0] == "ready":
-            parts.append(self.archive_part(ctx, ns, statefulset, container))
+            parts.append(self.archive_part(ctx, ns, statefulset, container, config.slot if config.slots else None))
         parts.append(self.secret_state(ctx, ns, config.wal["secret"]))
         details = [f"{state}: {summary}" for state, summary, _ in parts]
         details.append(f"drill: none recorded yet; {DRILL_FIX}")
         state, summary, fix = worst(parts)
         if state == "ready":
-            summary = f"{statefulset} in {ns} is ready, {parts[1][1]}, with no bucket key"
+            summary = f"{statefulset}{serving} in {ns} is ready, {parts[1][1]}, with no bucket key"
         return result(ctx, state, summary, fix or DRILL_FIX, details)
+
+    def serving(self, ctx: Any, ns: str, config: Any) -> tuple[Any, tuple[str, str, str] | None]:
+        """The settings of the slot that serves, as the live ConfigMap slots.active names it: a
+        database with two slots is one need, which follows a switch, so the slot archiving is the
+        one checked and a standby scaled to nothing is not a fault."""
+        where = config.slots["active"]
+        ran = kubectl(ctx, ["-n", ns, "get", "configmap", where["configmap"], "-o", "json"])
+        if ran.returncode != 0:
+            if not_found(ran):
+                return None, ("missing", f"ConfigMap {where['configmap']} is not in {ns}, so no slot serves",
+                              "deploy it: the overlay's manifests make it")
+            return None, refused(ran, "configmaps", ns)
+        try:
+            active = str((json.loads(ran.stdout).get("data") or {}).get(where["key"], "")).strip()
+        except (ValueError, AttributeError):
+            return None, ("unknown", f"kubectl's answer for ConfigMap {where['configmap']} is not JSON", "run it again")
+        if active not in config.slot_names():
+            return None, ("drift", f"ConfigMap {where['configmap']} in {ns} names no slot under {where['key']} "
+                                   f"({active[:20] or 'nothing'})",
+                          f"set {where['key']} to one of: {', '.join(config.slot_names())}")
+        return config.for_slot(active), None
 
     def statefulset_state(self, ctx: Any, ns: str, name: str, config: Any = None,
                           sidecar: str = "wal-g") -> tuple[str, str, str]:
@@ -321,11 +355,12 @@ class PgDatabase:
                                       "ServiceAccount, the projected token and the credential ConfigMap")
         return "ready", f"StatefulSet {name} in {ns} is ready", ""
 
-    def archive_part(self, ctx: Any, ns: str, statefulset: str, container: str) -> tuple[str, str, str]:
+    def archive_part(self, ctx: Any, ns: str, statefulset: str, container: str,
+                     serving: str | None = None) -> tuple[str, str, str]:
         ran = kubectl(ctx, ["-n", ns, "logs", f"{statefulset}-0", "-c", container, f"--tail={TAIL}"])
         if ran.returncode != 0:
             return refused(ran, f"pods/log of {statefulset}-0's {container}", ns)
-        return archive_state(archive_facts(str(ran.stdout)), ctx.now())
+        return archive_state(archive_facts(str(ran.stdout)), ctx.now(), serving)
 
     def secret_state(self, ctx: Any, ns: str, name: str) -> tuple[str, str, str]:
         ran = kubectl(ctx, ["-n", ns, "get", "secret", name, "-o", "json"])
