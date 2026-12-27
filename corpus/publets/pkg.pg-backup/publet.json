@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.4.4 is released as v0.4.4 from commit dad5e2ab17667dfbb3e036b0bd04b101e3021369.",
+      "content": "pg-backup 0.5.0 is released as v0.5.0 from commit b600377038188f72f284873feb391afa9ccd4513.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.4.4",
+            "0.5.0",
             "pg-backup --version",
-            "pg-backup 0.4.4",
-            "v0.4.4",
-            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+            "pg-backup 0.5.0",
+            "v0.5.0",
+            "b600377038188f72f284873feb391afa9ccd4513"
           ]
         ]
       },
-      "scope": "the published release v0.4.4 of pg-backup",
+      "scope": "the published release v0.5.0 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+          "revision": "b600377038188f72f284873feb391afa9ccd4513"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.4.4 was released on 2026-12-27 from commit dad5e2ab17667dfbb3e036b0bd04b101e3021369 with these changes.",
+      "content": "pg-backup 0.5.0 was released on 2026-12-27 from commit b600377038188f72f284873feb391afa9ccd4513 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,25 @@
         ],
         "rows": [
           [
-            "fixed",
-            "A release needs no edit by hand: consumer/pg-backup names no version of its own, and a repository that copies it sets the release it runs"
-          ],
-          [
-            "fixed",
-            "upgrade-check and drill, ended by SIGTERM, delete what they made before they stop, and say they were ended rather than that the candidate or the restore failed"
+            "changed",
+            "pg.database checks a database with slots in the slot that serves, as the live slots.active ConfigMap names it, so one need follows a switch and a standby scaled to nothing is not a fault"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.4 of pg-backup",
+      "scope": "the published release v0.5.0 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+          "revision": "b600377038188f72f284873feb391afa9ccd4513"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pg-backup 0.4.4 passed these security checks before release on 2026-12-27.",
+      "content": "pg-backup 0.5.0 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -111,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52048392868"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52058390800"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "162942df44498b06d89ea74dbd777a4d91abbc06a47e91903aa027cf1b755a1c"
+            "f985fe2eef54d8aecd648280a2af68c51d012b0f5584bba888e412207e4d2ca3"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+            "b600377038188f72f284873feb391afa9ccd4513"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+            "b600377038188f72f284873feb391afa9ccd4513"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.4 of pg-backup",
+      "scope": "the published release v0.5.0 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+          "revision": "b600377038188f72f284873feb391afa9ccd4513"
         }
       ]
     }
