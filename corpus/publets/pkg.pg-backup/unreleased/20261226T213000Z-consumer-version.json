@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "A release needs no edit by hand: consumer/pg-backup names no version of its own, and a repository that copies it sets the release it runs"
-}

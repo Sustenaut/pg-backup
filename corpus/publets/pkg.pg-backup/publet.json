@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.4.3 is released as v0.4.3 from commit af0205d15cb10ea426eab82cc200abcb896ecd36.",
+      "content": "pg-backup 0.4.4 is released as v0.4.4 from commit dad5e2ab17667dfbb3e036b0bd04b101e3021369.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.4.3",
+            "0.4.4",
             "pg-backup --version",
-            "pg-backup 0.4.3",
-            "v0.4.3",
-            "af0205d15cb10ea426eab82cc200abcb896ecd36"
+            "pg-backup 0.4.4",
+            "v0.4.4",
+            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
           ]
         ]
       },
-      "scope": "the published release v0.4.3 of pg-backup",
+      "scope": "the published release v0.4.4 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "af0205d15cb10ea426eab82cc200abcb896ecd36"
+          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.4.3 was released on 2026-12-23 from commit af0205d15cb10ea426eab82cc200abcb896ecd36 with these changes.",
+      "content": "pg-backup 0.4.4 was released on 2026-12-27 from commit dad5e2ab17667dfbb3e036b0bd04b101e3021369 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,98 @@
         ],
         "rows": [
           [
-            "added",
-            "Two slots: with PGBACKUP_SLOT and PGBACKUP_ACTIVE_FILE (a mounted file naming the active slot), only the active slot archives: the image's wal-push-active (archive_command) pushes with WAL-G on the active slot and fails on a standby so PostgreSQL keeps its WAL; walg-loop takes no base backup while standby, prints {\"fact\": \"wal_archive\", \"slot\", \"standby\": true, \"pg_wal_bytes\"}, and takes a base backup at once when its slot becomes active, with no restart; pg.database reads a standby line as ready. With neither variable set nothing changes"
+            "fixed",
+            "A release needs no edit by hand: consumer/pg-backup names no version of its own, and a repository that copies it sets the release it runs"
           ],
           [
-            "added",
-            "Two slots: pg-backup.json's optional slots block lists each slot's StatefulSet, WAL-G prefix, deployment and selector, and the ConfigMap key where the live cluster names the serving slot; drill, restore, promote, clean and upgrade-check work on the serving slot or the one --slot names and say which; no two slots share a name, StatefulSet or prefix; pg.database checks a slot's StatefulSet with that slot's settings"
+            "fixed",
+            "upgrade-check and drill, ended by SIGTERM, delete what they made before they stop, and say they were ended rather than that the candidate or the restore failed"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.3 of pg-backup",
+      "scope": "the published release v0.4.4 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "af0205d15cb10ea426eab82cc200abcb896ecd36"
+          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "pg-backup 0.4.4 passed these security checks before release on 2026-12-27.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52048392868"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "162942df44498b06d89ea74dbd777a4d91abbc06a47e91903aa027cf1b755a1c"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.4.4 of pg-backup",
+      "sources": [
+        {
+          "ref": "pg-backup",
+          "revision": "dad5e2ab17667dfbb3e036b0bd04b101e3021369"
         }
       ]
     }
   },
-  "created": "2026-12-23T00:00:00Z",
+  "created": "2026-12-27T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -93,6 +163,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }

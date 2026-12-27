@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "upgrade-check and drill, ended by SIGTERM, delete what they made before they stop, and say they were ended rather than that the candidate or the restore failed"
-}
