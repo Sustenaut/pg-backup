@@ -64,6 +64,7 @@ class FakeKubectl:
                                                           "status": {"readyReplicas": 1}})),
             "logs": Ran(0, "\n".join(["waiting", fact(), "wal-g: INFO: pushed", fact()])),
             "get secret": Ran(0, json.dumps({"data": {"libsodium-key": "a2V5"}})),
+            "get configmap": Ran(0, json.dumps({"data": {"active": "a\n"}})),
             "apply": Ran(0, "secret/auth-wal configured")}
 
     def __call__(self, args, input=None):
@@ -134,6 +135,11 @@ def need_param(ctx, key, text):
 def kubectl_answers(ctx, key, datatable):
     row = dict(zip(datatable[0], datatable[1], strict=True))
     ctx.walk.kubectl.answers[key] = Ran(int(row["exit"]), row.get("stdout", ""), row.get("stderr", ""))
+
+
+@given(parsers.parse('the live ConfigMap names slot "{name}"'))
+def live_slot(ctx, name):
+    ctx.walk.kubectl.answers["get configmap"] = Ran(0, json.dumps({"data": {"active": name}}))
 
 
 @given("the walk's kubectl cannot run")

@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pg.database checks a database with slots in the slot that serves, as the live slots.active ConfigMap names it, so one need follows a switch and a standby scaled to nothing is not a fault"
+}

@@ -178,7 +178,7 @@ class PgDatabase:
         "type": "object",
         "additionalProperties": False,
         "properties": {
-            "statefulset": {"description": "The database's StatefulSet, as backups/pg-backup.json names it.",
+            "statefulset": {"description": "The database's StatefulSet, as backups/pg-backup.json names it; with slots, any slot's: the check follows the slot that serves.",
                             "type": "string", "default": "postgres",
                             "pattern": "^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$"},
             "backups": {"description": "pg-backup's settings, in the repository.", "type": "string",
@@ -288,6 +288,12 @@ class PgDatabase:
         config, bad = self.settings(need, ctx)
         if bad:
             return result(ctx, *bad)
+        serving = ""
+        if config.slots:
+            config, bad = self.serving(ctx, ns, config)
+            if bad:
+                return result(ctx, *bad)
+            statefulset, serving = config.statefulset, f" (slot {config.slot}, serving)"
         parts = [self.statefulset_state(ctx, ns, statefulset, config, container)]
         if parts[0][0] == "ready":
             parts.append(self.archive_part(ctx, ns, statefulset, container))
@@ -296,8 +302,29 @@ class PgDatabase:
         details.append(f"drill: none recorded yet; {DRILL_FIX}")
         state, summary, fix = worst(parts)
         if state == "ready":
-            summary = f"{statefulset} in {ns} is ready, {parts[1][1]}, with no bucket key"
+            summary = f"{statefulset}{serving} in {ns} is ready, {parts[1][1]}, with no bucket key"
         return result(ctx, state, summary, fix or DRILL_FIX, details)
+
+    def serving(self, ctx: Any, ns: str, config: Any) -> tuple[Any, tuple[str, str, str] | None]:
+        """The settings of the slot that serves, as the live ConfigMap slots.active names it: a
+        database with two slots is one need, which follows a switch, so the slot archiving is the
+        one checked and a standby scaled to nothing is not a fault."""
+        where = config.slots["active"]
+        ran = kubectl(ctx, ["-n", ns, "get", "configmap", where["configmap"], "-o", "json"])
+        if ran.returncode != 0:
+            if not_found(ran):
+                return None, ("missing", f"ConfigMap {where['configmap']} is not in {ns}, so no slot serves",
+                              "deploy it: the overlay's manifests make it")
+            return None, refused(ran, "configmaps", ns)
+        try:
+            active = str((json.loads(ran.stdout).get("data") or {}).get(where["key"], "")).strip()
+        except (ValueError, AttributeError):
+            return None, ("unknown", f"kubectl's answer for ConfigMap {where['configmap']} is not JSON", "run it again")
+        if active not in config.slot_names():
+            return None, ("drift", f"ConfigMap {where['configmap']} in {ns} names no slot under {where['key']} "
+                                   f"({active[:20] or 'nothing'})",
+                          f"set {where['key']} to one of: {', '.join(config.slot_names())}")
+        return config.for_slot(active), None
 
     def statefulset_state(self, ctx: Any, ns: str, name: str, config: Any = None,
                           sidecar: str = "wal-g") -> tuple[str, str, str]:

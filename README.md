@@ -117,9 +117,13 @@ looks after:
 
 | Key | Default | What it is |
 |---|---|---|
-| `statefulset` | `postgres` | The database's StatefulSet; it names the need, and must be the one `backups/pg-backup.json` names |
+| `statefulset` | `postgres` | The database's StatefulSet; it names the need, and must be the one `backups/pg-backup.json` names, or with `slots` any slot's |
 | `backups` | `backups/pg-backup.json` | pg-backup's settings, in the repository |
 | `container` | `wal-g` | The sidecar running `walg-loop`, whose log has the archive's status line |
+
+With `slots`, the need checks the slot that serves: it reads the ConfigMap `slots.active` names,
+the walk's account needs `get` on it, and the StatefulSet, sidecar log and prefix it checks are
+that slot's. So one need follows a switch, and the standby, scaled to nothing, is no fault.
 
 `./pubdeploy types` lists it once pg-backup's wheel is in the repository's deploy.providers.
 pg-backup imports nothing from pubrules or pubdeploy: it has what their need types have by their
