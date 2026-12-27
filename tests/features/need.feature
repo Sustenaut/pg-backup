@@ -96,6 +96,18 @@ Feature: The pg.database need type
     And "kubectl" was not run with arguments matching "* postgres-0 *"
     And the result's "summary" matches "postgres-b (slot b, serving) in auth is ready, *"
 
+  Scenario: The slot that serves is drift while its sidecar says standby
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the live ConfigMap names slot "b"
+    And the wal-g sidecar prints:
+      """
+      {"fact": "wal_archive", "slot": "b", "standby": true, "pg_wal_bytes": 900000000}
+      """
+    When the need is checked
+    Then the result's "state" is "drift"
+    And the result's "summary" is "slot b serves, but its sidecar says standby (slot b): nothing is archived"
+    And the result's "fix" includes "PGBACKUP_ACTIVE_FILE"
+
   Scenario: A need naming the standby's StatefulSet checks the one serving
     Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
     And the need's "statefulset" is "postgres-b"
