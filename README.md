@@ -188,7 +188,8 @@ A bad `backups/pg-backup.json` is exit 2 for every command.
 fetch is the end of the archive: it stops there, promotes and looks well, with whatever came after
 missing. So before it starts, a restore to `latest` asks WAL-G for the archive's newest segment, and
 afterwards checks that the replay went into it. One that ended earlier fails, with the time it
-reached. For an upgrade check that is "can't run" (2), since the candidate has nothing to do with it.
+reached, and so does one whose segments can't be listed. For an upgrade check either is "can't run" (2),
+since the candidate has nothing to do with it.
 A restore to a moment needs no such check: PostgreSQL refuses to end before the moment.
 
 **Two slots.** For a service with an active database and a standby (Sustenaut/auth's two-slot

@@ -267,6 +267,13 @@ Feature: Trying a candidate image of the app on a restored copy
     And the result's "summary" matches "the archive has a hole: *"
     And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
 
+  Scenario: Segments that can't be listed are not the candidate's fault either
+    Given the server answers "*wal-show --detailed-json*" with nothing
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "unknown"
+    And the result's "summary" matches "the archive's WAL segments couldn't be listed*"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
+
   Scenario: The check restores the archive of the slot that serves
     Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
     And the server answers "*get configmap slot -o json*" with "{"data": {"active": "b"}}"

@@ -38,7 +38,8 @@ class Stop(Exception):
 
 
 class Hole(Stop):
-    """The archive has a segment that can't be read, so a restore to the latest moment ends before it."""
+    """The archive has a segment that can't be read, so a restore to the latest moment ends before it,
+    or its segments can't be listed, so nothing says whether it has. Either is the archive's fault."""
 
 
 class Ended(Stop):
@@ -346,7 +347,7 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
         # Before the replay: what arrives while it runs is not asked of it.
         newest = newest_segment(in_pod("wal-g wal-show --detailed-json 2>/dev/null", check=False))
         if not SEGMENT.fullmatch(newest):
-            raise Stop(1, "the archive's WAL segments couldn't be listed, so nothing would say whether the restore is whole")
+            raise Hole(1, "the archive's WAL segments couldn't be listed, so nothing would say whether the restore is whole")
     in_pod(f'wal-g backup-fetch "$PGDATA" {shlex.quote(backup)} >/dev/null')
     took("base backup fetched", step)
 
