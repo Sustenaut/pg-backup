@@ -25,13 +25,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Config
-from .restore import Database, Ended, Stop, cleaned_up_when_ended, cleaning_up, restore
+from .restore import Database, Ended, Hole, Stop, cleaned_up_when_ended, cleaning_up, restore
+from .scratch import RECORDS, RUN_SECRET, Scratch
 from .server import Server, ServerError
 
-RUN_SECRET = "upgrade-run"
-RECORDS = "upgrade-records"
-# Kubernetes puts this ConfigMap in every namespace; it is not a run's.
-ALWAYS_THERE = {"configmap/kube-root-ca.crt"}
 READY = "20m"  # a migration of a large database can take a while
 RECORD_SECONDS = 900
 
@@ -58,32 +55,16 @@ def error_lines(log: str, mark: str) -> set[str]:
     return found
 
 
-class Run:
+class Run(Scratch):
     """One upgrade-check: the namespace, the pods it starts, and how it waits for them."""
 
     def __init__(self, config: Config, server: Server, say: Callable[[str], None],
                  clock: Callable[[], float], sleep: Callable[[float], None], token: Callable[[int], str]):
-        self.config, self.server, self.say = config, server, say
-        self.clock, self.sleep, self.token = clock, sleep, token
         self.up = config.upgrade or {}
-        self.ns = self.up.get("namespace", "")
+        super().__init__(config, server, self.up.get("namespace", ""))
+        self.say = say
+        self.clock, self.sleep, self.token = clock, sleep, token
         self.image_ids: dict[str, str] = {}
-
-    def kubectl(self, *args: str, input: str | None = None, check: bool = True) -> str:
-        return self.server.kubectl("-n", self.ns, *args, input=input, check=check)
-
-    def leftovers(self) -> list[str]:
-        names = self.kubectl("get", "pods,secrets,configmaps", "-o", "name").split()
-        return sorted(name for name in names if name not in ALWAYS_THERE)
-
-    def empty(self, wait: bool = True) -> None:
-        """Without wait, the pods are told to go and may take a moment more: a run that was ended
-        has seconds before it is killed, and the Secrets have to go too."""
-        wal = self.config.wal
-        how = ("--wait=true", "--timeout=5m") if wait else ("--wait=false",)
-        self.kubectl("delete", "pods", "--all", "--ignore-not-found", *how, check=False)
-        self.kubectl("delete", "secret", wal["secret"], RUN_SECRET, RECORDS, "--ignore-not-found", check=False)
-        self.kubectl("delete", "configmap", wal["credential"], "--ignore-not-found", check=False)
 
     def address(self, pod: str) -> str:
         ip = self.kubectl("get", "pod", pod, "-o", "jsonpath={.status.podIP}").strip()
@@ -196,10 +177,7 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
     except (OSError, ValueError) as error:
         raise Stop(2, f"can't read the app's pod {up['pod']}: {error}") from None
     run = Run(config, server, say, clock, sleep, token)
-    left = run.leftovers()
-    if left:
-        raise Stop(2, f"{run.ns} isn't empty ({', '.join(left)}): another run, or one that didn't clean up. "
-                      f"Look, then empty it: k3s kubectl -n {run.ns} delete pods --all")
+    run.free_or_stop()
     jsonpath = f'{{.spec.template.spec.containers[?(@.name=="{up["container"]}")].image}}'
     live = server.kubectl("-n", config.namespace, "get", "deployment", config.app["deployment"], "-o",
                           f"jsonpath={jsonpath}").strip()
@@ -253,7 +231,7 @@ def upgrade_check(config: Config, server: Server, candidate: str, say: Callable[
             if isinstance(error, Ended):
                 wait = False
                 raise
-            if error.code == 3:
+            if error.code == 3 or isinstance(error, Hole):  # the archive's fault, never the candidate's
                 raise Stop(2, str(error)) from None
             failures.append(str(error))
         finally:

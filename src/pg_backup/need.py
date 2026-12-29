@@ -23,8 +23,10 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .config import ConfigError, load
+from .drill import drill_job
 from .restore import Stop
 from .server import InCluster, Server
+from .slots import choose
 from .upgrade import upgrade_check
 from .setup import KEY_NAMES, Keys, make_keys, secret_manifest
 
@@ -136,14 +138,21 @@ def archive_facts(logs: str) -> list[dict]:
 
 
 def reasons_first(lines: list[str]) -> list[str]:
-    """upgrade-check's lines with what a short reader must keep first: the verdict and each reason
+    """An operation's lines with what a short reader must keep first: the verdict and each reason
     under it, then what the candidate changed, then how the run went. pubdeploy's `operate` prints
     the details in order and an engine keeps only their start, so a reason printed last was cut."""
-    at = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith("UPGRADE CHECK ")), None)
+    at = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith(("UPGRADE CHECK ", "DRILL "))), None)
     if at is None:
         return lines
     changed = next((i for i in range(at - 1, -1, -1) if lines[i].startswith("== What the candidate changed")), at)
     return [*lines[at:], *lines[changed:at], *lines[:changed]]
+
+
+# Each operation: what it is, how its verdict line starts, and what to look at when it failed.
+SAYS = {"upgrade-check": ("upgrade-check of {address}", "UPGRADE CHECK ",
+                          "read the run's lines: what vanished or changed, the version, new error lines"),
+        "drill": ("the drill", "DRILL ", "the backup could not be restored whole: read the run's lines, and the wal-g "
+                                         "container's log. A new base backup makes the archive whole from there on")}
 
 
 def archive_state(facts: list[dict], now: datetime, serving: str | None = None) -> tuple[str, str, str]:
@@ -209,7 +218,7 @@ class PgDatabase:
     # The operations a run may carry through this need (pubdeploy's `operate`), each with what it
     # touches. "read": it reads live data and writes only in a scratch namespace, so the convergence
     # engine may start it without an approver where a release-state declaration names it.
-    operations = {"upgrade-check": "read"}
+    operations = {"upgrade-check": "read", "drill": "read"}
 
     def __init__(self, run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
                  server: Callable[[], Server] = InCluster,
@@ -220,15 +229,19 @@ class PgDatabase:
 
     def operate(self, need: Any, ctx: Any, name: str, address: str,
                 say: Callable[[str], None] = lambda line: print(line, file=sys.stderr)) -> Any:
-        """upgrade-check of the candidate image `address`, in the cluster, as the Job's
-        ServiceAccount: ready when it passed, drift when it failed (each reason in details, as
+        """One of `operations`, in the cluster, as the Job's ServiceAccount, on the slot that serves:
+        upgrade-check of the candidate image `address`, or drill of the moment `address`, which is
+        "latest" alone. Ready when it passed, drift when it failed (each reason in details, as
         pg-backup prints them: redacted, ids not values), unknown when it couldn't run. The run's
-        facts (live and candidate images by digest, the base backup the copy came from and its
-        time, when the restore finished) are details
-        lines `fact: KEY VALUE`, for the engine's journal."""
+        facts (for a check the live and candidate images by digest; the base backup the copy came
+        from and its time; for a drill the slot, the last commit it has and its seconds) are
+        details lines `fact: KEY VALUE`, for the engine's journal."""
         if name not in self.operations:
             return result(ctx, "unknown", f"pg.database has no operation {name}",
                           fix=f"one of: {', '.join(sorted(self.operations))}")
+        if name == "drill" and address != "latest":
+            return result(ctx, "unknown", "a drill here restores the latest moment: its address is latest",
+                          fix="another moment: ./backups/pg-backup drill --to, at a terminal")
         config, bad = self.settings(need, ctx)
         if bad:
             return result(ctx, "unknown", bad[1], bad[2])
@@ -240,24 +253,30 @@ class PgDatabase:
 
         facts: dict[str, str] = {}
         try:
-            code = upgrade_check(config, self.server(), address, say=tell, root=Path(ctx.root), facts=facts,
-                                 now=self.now)
-        except Stop as stop:
+            server = self.server()
+            # The need names one StatefulSet; after a switch another slot serves, and its archive is
+            # the one that matters.
+            config = choose(config, server, None, say=tell)
+            if name == "drill":
+                code = drill_job(config, server, say=tell, facts=facts)
+            else:
+                code = upgrade_check(config, server, address, say=tell, root=Path(ctx.root), facts=facts, now=self.now)
+        except (Stop, ConfigError) as stop:
             tell(str(stop))
-            code = 2 if stop.code != 1 else 1
+            code = 1 if getattr(stop, "code", 2) == 1 else 2
         except Exception as error:  # noqa: BLE001 - every failure is a Result, named by its type alone
-            return result(ctx, "unknown", f"upgrade-check could not run ({type(error).__name__})",
-                          fix="this is a fault in pg-backup's upgrade-check: report it",
+            return result(ctx, "unknown", f"{name} could not run ({type(error).__name__})",
+                          fix=f"this is a fault in pg-backup's {name}, or a right its account lacks: report it",
                           details=[*lines, *(f"fact: {k} {v}" for k, v in sorted(facts.items()))])
-        verdict = next((line for line in reversed(lines) if line.startswith("UPGRADE CHECK ")), "")
+        what, verdicts, look = SAYS[name]
+        what = what.format(address=address)
+        verdict = next((line for line in reversed(lines) if line.startswith(verdicts)), "")
         details = [*reasons_first(lines), *(f"fact: {k} {v}" for k, v in sorted(facts.items()))]
         if code == 0:
-            return result(ctx, "ready", verdict or f"{address} passed on a restored copy", details=details)
+            return result(ctx, "ready", verdict or f"{what} passed", details=details)
         if code == 1:
-            return result(ctx, "drift", verdict or f"{address} failed on a restored copy",
-                          fix="read the run's lines: what vanished or changed, the version, new error lines",
-                          details=details)
-        return result(ctx, "unknown", (lines[-1] if lines else f"upgrade-check of {address} could not run"),
+            return result(ctx, "drift", verdict or f"{what} failed", fix=look, details=details)
+        return result(ctx, "unknown", (lines[-1] if lines else f"{what} could not run"),
                       fix="look at the namespace and the run's lines, then run it again", details=details)
 
     def default_name(self, params: Mapping[str, Any]) -> str | None:

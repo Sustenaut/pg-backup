@@ -37,6 +37,10 @@ class Stop(Exception):
         self.code = code
 
 
+class Hole(Stop):
+    """The archive has a segment that can't be read, so a restore to the latest moment ends before it."""
+
+
 class Ended(Stop):
     """SIGTERM: whoever ran the command ended it before it was done, so it says nothing about
     what it was checking."""
@@ -129,6 +133,35 @@ def reader_credential(credential: dict, config: Config) -> dict:
     base = url.split("/serviceAccounts/", 1)[0]
     return credential | {"service_account_impersonation_url":
                          f"{base}/serviceAccounts/{config.wal['restore_account']}:generateAccessToken"}
+
+
+SEGMENT = re.compile(r"[0-9A-F]{8}([0-9A-F]{8})([0-9A-F]{8})")
+# Where the replay ended, in bytes, a segment's size, and the last commit replayed (empty when
+# nothing was committed after the base backup). All three stay as they are after the promotion.
+REPLAYED = ("select concat_ws('|', (pg_last_wal_replay_lsn() - '0/0'::pg_lsn)::text, "
+            "(select setting from pg_settings where name = 'wal_segment_size'), "
+            "coalesce(to_char(pg_last_xact_replay_timestamp() at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ''))")
+
+
+def newest_segment(shown: str) -> str:
+    """The archive's newest WAL segment, from `wal-g wal-show --detailed-json`: the last one of the
+    newest timeline, which is the one recovery follows. "" when the answer names none."""
+    try:
+        timelines = json.loads(shown)
+        return str(max(timelines, key=lambda t: int(t["id"]))["end_segment"]) if timelines else ""
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+def replayed(answer: str, newest: str) -> tuple[bool, str]:
+    """Whether the replay went into the archive's newest segment, and the last commit's time.
+
+    To PostgreSQL a segment it can't fetch is the end of the archive: it stops there, promotes and
+    looks well. So a replay that ended before the newest segment, or right at its first byte, left
+    something out. One that read it all ends inside it, or at the first byte after it."""
+    end, size, commit = answer.strip().split("|")
+    log, number = (int(part, 16) for part in SEGMENT.fullmatch(newest).groups())
+    return int(end) > (log << 32) + number * int(size), commit
 
 
 def scratch_spec(config: Config, namespace: str, image: str, credential: dict, fixed: bool = False) -> dict:
@@ -308,6 +341,12 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
     if facts is not None:
         facts["backup"] = backup
         facts["backup_time"] = next((str(e["time"]) for e in backups if e.get("backup_name") == backup), "")
+    newest = ""
+    if target is None:
+        # Before the replay: what arrives while it runs is not asked of it.
+        newest = newest_segment(in_pod("wal-g wal-show --detailed-json 2>/dev/null", check=False))
+        if not SEGMENT.fullmatch(newest):
+            raise Stop(1, "the archive's WAL segments couldn't be listed, so nothing would say whether the restore is whole")
     in_pod(f'wal-g backup-fetch "$PGDATA" {shlex.quote(backup)} >/dev/null')
     took("base backup fetched", step)
 
@@ -335,6 +374,17 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
             raise Stop(1, f"the restore in {namespace} didn't finish recovery in 30 minutes: see /restore/postgres.log there")
         sleep(2)
     took("WAL replayed, promoted", step)
+
+    if newest:
+        whole, commit = replayed(db.scratch(namespace, REPLAYED), newest)
+        since = next((str(e["time"]) for e in backups if e.get("backup_name") == backup), backup)
+        reaches = commit or f"the base backup of {since}"
+        if not whole:
+            raise Hole(1, f"the archive has a hole: its newest WAL segment is {newest}, and the restore could "
+                          f"read it only up to {reaches}")
+        say(f"   everything the archive has, until {reaches}" + ("" if commit else ", and nothing was written after it"))
+        if facts is not None:
+            facts["until"] = commit
 
     query = config.check["query"]
     restored = db.scratch(namespace, query)

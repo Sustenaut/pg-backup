@@ -1,13 +1,17 @@
 """Steps for the drill, and for waiting until one can run."""
 
+import json
 import sys
 import time
 from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
 
 from pytest_bdd import given, parsers, scenarios, when
 
 from pg_backup.config import load
-from pg_backup.drill import drill, wait_until_ready
+from pg_backup.drill import drill, drill_job, wait_until_ready
+from pg_backup.need import PgDatabase
 
 scenarios("drill.feature")
 
@@ -31,6 +35,31 @@ def drill_runs(ctx):
 @when(parsers.parse('the drill runs to "{moment}"'))
 def drill_runs_to(ctx, moment):
     ctx.attempt(lambda: _drill(ctx, moment))
+
+
+@given(parsers.parse('pg-backup.json has a drill block for "{namespace}"'))
+def drill_block(namespace):
+    path = Path("backups/pg-backup.json")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "drill": {"namespace": namespace}}))
+
+
+@given(parsers.parse('"{namespace}" holds nothing of a run'))
+def nothing_there(ctx, namespace):
+    ctx.server.on(f"*-n {namespace} get pods,secrets,configmaps -o name*", "configmap/kube-root-ca.crt\n")
+
+
+@when(parsers.parse("the drill runs as a job, its restore taking {seconds:d} seconds"))
+def job_runs(ctx, seconds):
+    ticks = iter([0])
+    ctx.attempt(lambda: sys.exit(drill_job(load(), ctx.server, clock=lambda: next(ticks, seconds))))
+
+
+@when(parsers.parse('the pg.database need runs the operation "drill" on "{address}"'))
+def operates(ctx, address):
+    """As pubdeploy's `operate` asks it in a Job: the walk's Context in auth, the fake server as the cluster."""
+    walk = SimpleNamespace(root=".", namespace="auth")
+    need = SimpleNamespace(name="pg.database:postgres", params={})
+    ctx.attempt(lambda: PgDatabase(server=lambda: ctx.server).operate(need, walk, "drill", address, say=lambda line: None))
 
 
 class Clock:

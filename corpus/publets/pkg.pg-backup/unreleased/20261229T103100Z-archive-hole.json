@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "A restore to latest fails when the archive has a hole: PostgreSQL ends at a WAL segment it can't fetch and looks well, so the replay's end is now compared with the archive's newest segment. For upgrade-check it is a check that can't run, not a failed candidate"
+}

@@ -260,6 +260,22 @@ Feature: Trying a candidate image of the app on a restored copy
     Then the result's "state" is "unknown"
     And the result's "summary" matches "auth-upgrade isn't empty (pod/app)*"
 
+  Scenario: A hole in the archive is not the candidate's fault, so the check can't run
+    Given the server answers "*pg_last_wal_replay_lsn*" with "83886080|16777216|2026-11-06T06:58:00Z"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "unknown"
+    And the result's "summary" matches "the archive has a hole: *"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
+
+  Scenario: The check restores the archive of the slot that serves
+    Given pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the server answers "*get configmap slot -o json*" with "{"data": {"active": "b"}}"
+    And the server answers "*-n auth get deployment keycloak-b -o*" with "ghcr.io/sustenaut/sustenaut-auth:live-b"
+    When the pg.database need runs the operation "upgrade-check" on "ghcr.io/sustenaut/sustenaut-auth:pr-abc"
+    Then the result's "state" is "ready"
+    And the result's "details" includes "fact: live ghcr.io/sustenaut/sustenaut-auth:live-b"
+    And "kubectl" read JSON with "items.1.spec.containers.0.env.1.value" equal to "gs://sustenaut-auth-wal/keycloak-b"
+
   Scenario: An operation the need doesn't offer is unknown
     When the pg.database need runs the operation "promote" on "anything"
     Then the result's "state" is "unknown"
