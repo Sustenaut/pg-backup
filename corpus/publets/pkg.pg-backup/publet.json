@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.5.1 is released as v0.5.1 from commit 016021a988a25d086e10323e7503f85597704461.",
+      "content": "pg-backup 0.5.2 is released as v0.5.2 from commit 3e4cf28ca619696b471f93c4a12e3200ec684a7d.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.5.1",
+            "0.5.2",
             "pg-backup --version",
-            "pg-backup 0.5.1",
-            "v0.5.1",
-            "016021a988a25d086e10323e7503f85597704461"
+            "pg-backup 0.5.2",
+            "v0.5.2",
+            "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
           ]
         ]
       },
-      "scope": "the published release v0.5.1 of pg-backup",
+      "scope": "the published release v0.5.2 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "016021a988a25d086e10323e7503f85597704461"
+          "revision": "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.5.1 was released on 2026-12-29 from commit 016021a988a25d086e10323e7503f85597704461 with these changes.",
+      "content": "pg-backup 0.5.2 was released on 2026-12-29 from commit 3e4cf28ca619696b471f93c4a12e3200ec684a7d with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,33 @@
         ],
         "rows": [
           [
-            "fixed",
-            "pg.database's upgrade-check operation gives its verdict and reasons first in its details and prints its progress on stderr, so an engine that keeps only the start of what pubdeploy operate prints keeps why a check failed"
+            "added",
+            "pg.database's operation drill, with a drill block in pg-backup.json naming the scratch namespace, restores the latest moment as a job in the cluster, with no right in the live database, so the convergence engine can run drills"
           ],
           [
             "fixed",
-            "upgrade-check creates its records Secret rather than applying it, since apply's last-applied annotation may hold no more than 256 KiB and auth's two records are larger, which failed every check before the comparison"
+            "A restore to latest fails when the archive has a hole: PostgreSQL ends at a WAL segment it can't fetch and looks well, so the replay's end is now compared with the archive's newest segment. For upgrade-check it is a check that can't run, not a failed candidate"
+          ],
+          [
+            "fixed",
+            "pg.database's operations work on the slot that serves, as the commands do, not on the slot of the StatefulSet the need names, whose archive goes stale after a switch"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.5.1 of pg-backup",
+      "scope": "the published release v0.5.2 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "016021a988a25d086e10323e7503f85597704461"
+          "revision": "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pg-backup 0.5.1 passed these security checks before release on 2026-12-29.",
+      "content": "pg-backup 0.5.2 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -111,39 +115,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52443133826"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52602818292"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "1973fa9729a165f95db1c67105cfd2449b5c20bf6881a3949ce44555fff3cc01"
+            "8acc4d624dc39441371bcacae5946ce90c9fb860615166e49653373a33234d0b"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "016021a988a25d086e10323e7503f85597704461"
+            "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "016021a988a25d086e10323e7503f85597704461"
+            "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.5.1 of pg-backup",
+      "scope": "the published release v0.5.2 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "016021a988a25d086e10323e7503f85597704461"
+          "revision": "3e4cf28ca619696b471f93c4a12e3200ec684a7d"
         }
       ]
     }

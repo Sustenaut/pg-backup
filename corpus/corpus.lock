@@ -3,8 +3,8 @@
   "corpus": {
     "domain": "pub:sha2-256:bykk5setvbgvqvprizrvfjj6cpiabu6v5m34vbycyws43rttrqea",
     "generation": {
-      "cid": "pub:sha2-256:wioc7qjutz4ph6yxd7n3ua4skieuwrvvsxqiamuaehyumgu5htta",
-      "index": 10
+      "cid": "pub:sha2-256:ize4d533jnt72tlafxci7sha2dxeq2luc7ani7vsynklnmej6l4a",
+      "index": 11
     },
     "imports": {},
     "key": "pub:sha2-384:hqxq2l5cmo5b3xkpah4rrwkkui5digugz6id5xdst5t72sl2w6fblv2q2cdqadsdbe265gsdc5n3m",
@@ -18,9 +18,9 @@
     ]
   },
   "publets": [
-    {"slug": "pkg.pg-backup", "kind": "doc", "tag": "PKG-PGBACK-11-2026", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:rgvy3zl44tkcrqvw2g6wy7ximhfmyvvt3tezci55jgzzoq5uzki4yie5b7bo3lutluzsxmeocm23o", "genesis": "pub:sha2-256:amt6hwkn7je75bjmc7g4yvdkqat6nah6xeewge2eycarogcpqela", "deps": ["pkg.pg-backup#identity", "pkg.pg-backup#release", "pkg.pg-backup#security"]},
-    {"slug": "pkg.pg-backup#identity", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:mv7ke6prbuzct3nt5bepdyyvade35l6sm3wogqx4dykiq4rxmgopl5fjnui35hnyqsy6rwt6vyxbc", "genesis": "pub:sha2-256:fnooxom3eammjmo35uvw44zhkvmrjkebiz2ac47uikenkrhjtgia", "deps": []},
-    {"slug": "pkg.pg-backup#release", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:2tqshbtwerdtaenbznrqqvulnif5qmjmsqekxzqjbruqiiz2svozjolhtwlmyfkfexfnwnsd6sfzs", "genesis": "pub:sha2-256:vdmt6cxd6zo4sdj42dyy7p5iuwvj7zdwod3sue637ud4etgmzf6a", "deps": ["pkg.pg-backup#identity"]},
-    {"slug": "pkg.pg-backup#security", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:ascthjc5u5nmwsq4lxzomxsiiflgj4kpuk4pckgw4uleldu3ai45xetvjlbaobso4lyfkbjmmd67u", "genesis": "pub:sha2-384:jlwza5rcxqichlxkujls565q74ktr5iuqmfkgsvg2pdguvv42btofzn4jcbwkp536vigivrx53qfi", "deps": ["pkg.pg-backup#identity"]}
+    {"slug": "pkg.pg-backup", "kind": "doc", "tag": "PKG-PGBACK-11-2026", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:zclbn3hftsnmpifixp4hvoxu2dqurnug4vkspfvra6ybuocfl7g4ciuzxbfgrjqq3yx4245brccgk", "genesis": "pub:sha2-256:amt6hwkn7je75bjmc7g4yvdkqat6nah6xeewge2eycarogcpqela", "deps": ["pkg.pg-backup#identity", "pkg.pg-backup#release", "pkg.pg-backup#security"]},
+    {"slug": "pkg.pg-backup#identity", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:c4aehix4mnnbgniysv5bppqwnydc6iqslilrrfckd4y5zldj2ndvyz4fjn6nqd5yyg462ihi7e46w", "genesis": "pub:sha2-256:fnooxom3eammjmo35uvw44zhkvmrjkebiz2ac47uikenkrhjtgia", "deps": []},
+    {"slug": "pkg.pg-backup#release", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:qthlb4iidqydi6jkcboxhctufuijvd4teqkcoayndx5p3hxcr4mwkjzm6yahyp7r7b4ivilcsvehg", "genesis": "pub:sha2-256:vdmt6cxd6zo4sdj42dyy7p5iuwvj7zdwod3sue637ud4etgmzf6a", "deps": ["pkg.pg-backup#identity"]},
+    {"slug": "pkg.pg-backup#security", "kind": "claim", "source": "publets/pkg.pg-backup", "cid": "pub:sha2-384:ilehkr6ssbofcogswuc46uonr64gubcu3dxt5m2jyc43m7lsoh6zx2jko6rj2obsdw7ygq77zfne6", "genesis": "pub:sha2-384:jlwza5rcxqichlxkujls565q74ktr5iuqmfkgsvg2pdguvv42btofzn4jcbwkp536vigivrx53qfi", "deps": ["pkg.pg-backup#identity"]}
   ]
 }
