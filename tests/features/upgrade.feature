@@ -19,6 +19,7 @@ Feature: Trying a candidate image of the app on a restored copy
     And it prints a line matching "UPGRADE CHECK PASSED: ghcr.io/sustenaut/sustenaut-auth:live -> ghcr.io/sustenaut/sustenaut-auth:pr-abc, * s"
     And it prints a line matching "   the database migrated to 26.8.2"
     And it prints a line matching "   nothing vanished or changed"
+    And "kubectl" was run with arguments matching "-n auth-upgrade create -f -"
     And "kubectl" was not run with arguments matching "create namespace*"
     And "kubectl" was run, in order, with arguments matching:
       """
