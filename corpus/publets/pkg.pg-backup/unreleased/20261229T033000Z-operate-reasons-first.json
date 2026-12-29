@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "pg.database's upgrade-check operation gives its verdict and reasons first in its details and prints its progress on stderr, so an engine that keeps only the start of what pubdeploy operate prints keeps why a check failed"
-}

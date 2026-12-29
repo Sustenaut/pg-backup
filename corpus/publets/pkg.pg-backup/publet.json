@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pg-backup 0.5.0 is released as v0.5.0 from commit b600377038188f72f284873feb391afa9ccd4513.",
+      "content": "pg-backup 0.5.1 is released as v0.5.1 from commit 016021a988a25d086e10323e7503f85597704461.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pg-backup",
-            "0.5.0",
+            "0.5.1",
             "pg-backup --version",
-            "pg-backup 0.5.0",
-            "v0.5.0",
-            "b600377038188f72f284873feb391afa9ccd4513"
+            "pg-backup 0.5.1",
+            "v0.5.1",
+            "016021a988a25d086e10323e7503f85597704461"
           ]
         ]
       },
-      "scope": "the published release v0.5.0 of pg-backup",
+      "scope": "the published release v0.5.1 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "b600377038188f72f284873feb391afa9ccd4513"
+          "revision": "016021a988a25d086e10323e7503f85597704461"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pg-backup 0.5.0 was released on 2026-12-27 from commit b600377038188f72f284873feb391afa9ccd4513 with these changes.",
+      "content": "pg-backup 0.5.1 was released on 2026-12-29 from commit 016021a988a25d086e10323e7503f85597704461 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,29 @@
         ],
         "rows": [
           [
-            "changed",
-            "pg.database checks a database with slots in the slot that serves, as the live slots.active ConfigMap names it, so one need follows a switch and a standby scaled to nothing is not a fault"
+            "fixed",
+            "pg.database's upgrade-check operation gives its verdict and reasons first in its details and prints its progress on stderr, so an engine that keeps only the start of what pubdeploy operate prints keeps why a check failed"
+          ],
+          [
+            "fixed",
+            "upgrade-check creates its records Secret rather than applying it, since apply's last-applied annotation may hold no more than 256 KiB and auth's two records are larger, which failed every check before the comparison"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.5.0 of pg-backup",
+      "scope": "the published release v0.5.1 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "b600377038188f72f284873feb391afa9ccd4513"
+          "revision": "016021a988a25d086e10323e7503f85597704461"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pg-backup 0.5.0 passed these security checks before release on 2026-12-27.",
+      "content": "pg-backup 0.5.1 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -107,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52058390800"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52443133826"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "f985fe2eef54d8aecd648280a2af68c51d012b0f5584bba888e412207e4d2ca3"
+            "1973fa9729a165f95db1c67105cfd2449b5c20bf6881a3949ce44555fff3cc01"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "b600377038188f72f284873feb391afa9ccd4513"
+            "016021a988a25d086e10323e7503f85597704461"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "b600377038188f72f284873feb391afa9ccd4513"
+            "016021a988a25d086e10323e7503f85597704461"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.5.0 of pg-backup",
+      "scope": "the published release v0.5.1 of pg-backup",
       "sources": [
         {
           "ref": "pg-backup",
-          "revision": "b600377038188f72f284873feb391afa9ccd4513"
+          "revision": "016021a988a25d086e10323e7503f85597704461"
         }
       ]
     }
   },
-  "created": "2026-12-27T00:00:00Z",
+  "created": "2026-12-29T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
