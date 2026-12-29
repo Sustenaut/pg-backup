@@ -291,6 +291,20 @@
           "minLength": 1
         }
       }
+    },
+    "drill": {
+      "description": "The drill as a job in the cluster (pg.database's operation drill, which the convergence engine starts): the latest moment, restored into a fixed scratch namespace, checked, timed and deleted. The drill at a terminal needs no block: it makes a namespace of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace"
+      ],
+      "properties": {
+        "namespace": {
+          "description": "The fixed scratch namespace, made by the repository's own manifests with its network policies, its postgres ServiceAccount and the Role the drill runs as. It may be upgrade.namespace: each run empties it, and one that finds anything there stops.",
+          "$ref": "#/$defs/name"
+        }
+      }
     }
   },
   "$defs": {

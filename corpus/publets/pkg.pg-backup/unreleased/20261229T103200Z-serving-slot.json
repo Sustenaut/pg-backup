@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pg.database's operations work on the slot that serves, as the commands do, not on the slot of the StatefulSet the need names, whose archive goes stale after a switch"
+}

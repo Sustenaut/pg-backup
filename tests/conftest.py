@@ -41,6 +41,10 @@ BACKUPS = json.dumps([{"backup_name": "base_1", "time": "2026-11-06T06:14:28.115
                       {"backup_name": "base_2", "time": "2026-11-06T07:01:00Z"}])
 
 
+WAL = json.dumps([{"id": 1, "start_segment": "000000010000000000000001", "end_segment": "000000010000000000000007",
+                   "missing_segments": [], "status": "OK"}])
+
+
 def record(ctx, tmp_path, name: str, args: list[str], input: str | bytes | None = None) -> None:
     """One run of the stand-in `name`, in pubtest's log of stand-in runs."""
     if isinstance(input, bytes):
@@ -113,7 +117,9 @@ def healthy_server(ctx, tmp_path):
     ctx.server.on("*get configmap wal-google-credential -o json*", CREDENTIAL)
     ctx.server.on("*command -v wal-g*", "/usr/local/bin/wal-g\n")
     ctx.server.on("*backup-list --json*", BACKUPS)
+    ctx.server.on("*wal-show --detailed-json*", WAL)
     ctx.server.on("*pg_is_in_recovery*", "f\n")
+    ctx.server.on("*pg_last_wal_replay_lsn*", "134217728|16777216|2026-11-06T07:14:10Z\n")  # 0/8000000: all of segment 7
     ctx.server.on("*group by r.name*", ROWS + "\n")
     ctx.server.on("*get deployment keycloak*", "1")
     ctx.server.on("*recovery_target_time*", "'2026-11-06 07:05:00+00'\n")

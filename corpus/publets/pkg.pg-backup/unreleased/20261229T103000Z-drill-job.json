@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "pg.database's operation drill, with a drill block in pg-backup.json naming the scratch namespace, restores the latest moment as a job in the cluster, with no right in the live database, so the convergence engine can run drills"
+}

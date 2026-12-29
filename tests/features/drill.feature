@@ -108,3 +108,147 @@ Feature: The restore drill
     When the drill waits until it can run
     Then it is refused, saying "no base backup old enough after 40 minutes: see the wal-g container's log"
     And the refusal's "__class__.__name__" is "Stop"
+
+  Scenario: A drill to the latest moment fails when the archive has a hole
+    Given the server answers "*pg_last_wal_replay_lsn*" with "83886080|16777216|2026-11-06T06:58:00Z"
+    When the drill runs to "latest"
+    Then the exit code is 1
+    And it prints a line matching "DRILL FAILED *: the archive has a hole: its newest WAL segment is 000000010000000000000007, and the restore could read it only up to 2026-11-06T06:58:00Z*"
+
+  Scenario: The drill as a job restores the latest moment in the repository's namespace, and empties it
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    When the drill runs as a job, its restore taking 154 seconds
+    Then it succeeds
+    And it prints a line matching "   everything the archive has, until 2026-11-06T07:14:10Z"
+    And it prints a line matching "DRILL PASSED: auth's newest backup restored and checked in 154 s"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete secret auth-wal*"
+    And "kubectl" was not run with arguments matching "create namespace*"
+    And "kubectl" was not run with arguments matching "-n auth exec*"
+
+  Scenario Outline: What the archive's newest segment says of where the replay ended
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*pg_last_wal_replay_lsn*" with "<ended>|16777216|2026-11-06T07:14:10Z"
+    When the drill runs as a job, its restore taking 154 seconds
+    Then the exit code is <code>
+
+    Examples:
+      | ended     | code | where                                              |
+      | 134217728 | 0    | the first byte after segment 7                     |
+      | 117440600 | 0    | inside segment 7                                   |
+      | 117440512 | 1    | the first byte of segment 7, which was not read    |
+      | 83886080  | 1    | the first byte of segment 5: 5 is lost             |
+
+  Scenario: The newest timeline's last segment is the archive's end
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*wal-show --detailed-json*" with "[{"id": 2, "end_segment": "000000020000000100000003"}, {"id": 1, "end_segment": "000000010000000100000009"}]"
+    And the server answers "*pg_last_wal_replay_lsn*" with "4362076160|16777216|2026-11-06T07:14:10Z"
+    When the drill runs as a job, its restore taking 154 seconds
+    Then it succeeds
+
+  Scenario: Nothing written after the base backup is said, and passes
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*pg_last_wal_replay_lsn*" with "134217728|16777216|"
+    When the drill runs as a job, its restore taking 154 seconds
+    Then it succeeds
+    And it prints a line matching "   everything the archive has, until the base backup of 2026-11-06T07:01:00Z, and nothing was written after it"
+
+  Scenario: An archive whose segments can't be listed fails, since nothing would say the copy is whole
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*wal-show --detailed-json*" with nothing
+    When the drill runs as a job, its restore taking 154 seconds
+    Then the exit code is 1
+    And it prints a line matching "DRILL FAILED: the archive's WAL segments couldn't be listed*"
+
+  Scenario: A slow restore fails the job too
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    When the drill runs as a job, its restore taking 900 seconds
+    Then the exit code is 1
+    And it prints a line matching "DRILL FAILED: the restore took 900 s, and the target is under 900 s"
+
+  Scenario: The operation that passes is ready, with the facts a record keeps
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "ready"
+    And the result's "summary" matches "DRILL PASSED: auth's newest backup restored and checked in * s"
+    And the result's "details" includes "fact: backup base_2"
+    And the result's "details" includes "fact: backup_time 2026-11-06T07:01:00Z"
+    And the result's "details" includes "fact: until 2026-11-06T07:14:10Z"
+
+  Scenario: With nothing written after the base backup, the record has no last commit
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*pg_last_wal_replay_lsn*" with "134217728|16777216|"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "ready"
+    And no detail starts with "fact: until"
+
+  Scenario: The operation works on the slot that serves, not on the one the need names
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the server answers "*get configmap slot -o json*" with "{"data": {"active": "b"}}"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "ready"
+    And the result's "details" includes "fact: slot b"
+    And "kubectl" was run with arguments matching "-n auth get statefulset postgres-b *"
+    And "kubectl" read JSON with "items.1.spec.containers.0.env.1.value" equal to "gs://sustenaut-auth-wal/keycloak-b"
+
+  Scenario: The operation can't run when nothing says which slot serves
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And pg-backup.json has slots a (StatefulSet postgres, prefix keycloak) and b (StatefulSet postgres-b, prefix keycloak-b), the active one in ConfigMap "slot" under "active"
+    And the server answers "*get configmap slot -o json*" with "{"data": {}}"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "unknown"
+    And "kubectl" was not run with arguments matching "*apply*"
+
+  Scenario: The operation that fails is drift, its reason first
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server fails "*backup-fetch*" with "fetch failed", saying "403"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "drift"
+    And the result's "summary" is "DRILL FAILED: fetch failed"
+    And the result's "details.0" is "DRILL FAILED: fetch failed"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all*"
+
+  Scenario Outline: The operation that can't say either is unknown
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "<asked>" with "<answer>"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "unknown"
+    And the result's "summary" matches "<said>"
+
+    Examples:
+      | asked                             | answer      | said                                    |
+      | *get pods,secrets,configmaps*     | pod/restore | auth-upgrade isn't empty (pod/restore)* |
+      | *command -v wal-g*                |             | *has no wal-g*                          |
+
+  Scenario: The operation ended by SIGTERM is unknown, and the namespace is emptied
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And SIGTERM reaches it as the server runs "*backup-fetch*"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "ended by SIGTERM before it was done"
+    And "kubectl" was run with arguments matching "-n auth-upgrade delete pods --all --ignore-not-found --wait=false"
+
+  Scenario: Without a drill block nothing says where, and nothing is made
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "backups/pg-backup.json has no drill block: nothing says where a drill may restore to"
+
+  Scenario: The operation takes the latest moment alone
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    When the pg.database need runs the operation "drill" on "2026-11-06 07:00:00+00"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "a drill here restores the latest moment: its address is latest"

@@ -79,6 +79,7 @@ class Config:
     app: dict
     check: dict
     upgrade: dict | None = None
+    drill: dict | None = None
     slots: dict | None = None
     slot: str | None = None  # the slot this Config is for, once for_slot chose one
 

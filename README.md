@@ -148,6 +148,21 @@ kubectl that may not read something is unknown, naming the access it needs. The 
 state yet, since no drill leaves a fact the check can read: a healthy database is ready, with the
 drill in the details and "run `./backups/pg-backup drill --wait` and record it" as what to do.
 
+**Operations** a run may carry through the need (`pubdeploy operate NAME ADDRESS`), in the cluster as
+the Job's ServiceAccount. Both only read live and write in a fixed scratch namespace, so the
+convergence engine may start them where a declaration in the state repository names them. Both work
+on the slot that serves, whichever StatefulSet the need names, and are unknown when nothing says
+which that is.
+
+| Operation | ADDRESS | What it does |
+|---|---|---|
+| `upgrade-check` | the candidate image | `upgrade-check` below, in `upgrade.namespace` |
+| `drill` | `latest` | A drill of the latest moment in `drill.namespace`, which may be `upgrade.namespace`: one run at a time, and one that finds something there stops |
+
+The drill as a job needs no right in the live database: it writes nothing there, unlike the one at
+a terminal, and compares nothing with it. Its facts are the slot, the base backup and its time, the
+last commit the copy has (`until`, left out when nothing was written after the base backup) and its seconds.
+
 **Fulfil** (grade auto, up to 300 s) does what `setup-secrets` does, through the walk's Bitwarden
 writer and kubectl: the encryption key is made unless Bitwarden has it, and the WAL Secret is
 applied with it alone, its manifest on kubectl's input, never on a command line. A walk without a Bitwarden write token says it needs one, and is run at a terminal.
@@ -168,6 +183,14 @@ server as `root@<server>` over ssh and runs `k3s kubectl` there.
 | `check` | Any time: checks `backups/pg-backup.json`, touching nothing | 0; 2 |
 
 A bad `backups/pg-backup.json` is exit 2 for every command.
+
+**A restore to `latest` says whether the archive has a hole.** To PostgreSQL a WAL segment it can't
+fetch is the end of the archive: it stops there, promotes and looks well, with whatever came after
+missing. So before it starts, a restore to `latest` asks WAL-G for the archive's newest segment, and
+afterwards checks that the replay went into it. One that ended earlier fails, with the time it
+reached, and so does one whose segments can't be listed. For an upgrade check either is "can't run" (2),
+since the candidate has nothing to do with it.
+A restore to a moment needs no such check: PostgreSQL refuses to end before the moment.
 
 **Two slots.** For a service with an active database and a standby (Sustenaut/auth's two-slot
 deploy), `slots` in pg-backup.json lists each slot with its own `statefulset`, WAL-G `prefix`,
