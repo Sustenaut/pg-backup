@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-from pytest_bdd import given, parsers, scenarios, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 from pg_backup.config import load
 from pg_backup.drill import drill, drill_job, wait_until_ready
@@ -60,6 +60,11 @@ def operates(ctx, address):
     walk = SimpleNamespace(root=".", namespace="auth")
     need = SimpleNamespace(name="pg.database:postgres", params={})
     ctx.attempt(lambda: PgDatabase(server=lambda: ctx.server).operate(need, walk, "drill", address, say=lambda line: None))
+
+
+@then(parsers.parse('no detail starts with "{start}"'))
+def no_detail(ctx, start):
+    assert not [line for line in ctx.outcome.value.details if line.startswith(start)]
 
 
 class Clock:

@@ -383,7 +383,7 @@ def _restore(config: Config, server: Server, target_text: str, namespace: str, m
             raise Hole(1, f"the archive has a hole: its newest WAL segment is {newest}, and the restore could "
                           f"read it only up to {reaches}")
         say(f"   everything the archive has, until {reaches}" + ("" if commit else ", and nothing was written after it"))
-        if facts is not None:
+        if facts is not None and commit:  # a fact with no value would run into the next one
             facts["until"] = commit
 
     query = config.check["query"]

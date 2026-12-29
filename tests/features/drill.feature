@@ -182,6 +182,14 @@ Feature: The restore drill
     And the result's "details" includes "fact: backup_time 2026-11-06T07:01:00Z"
     And the result's "details" includes "fact: until 2026-11-06T07:14:10Z"
 
+  Scenario: With nothing written after the base backup, the record has no last commit
+    Given pg-backup.json has a drill block for "auth-upgrade"
+    And "auth-upgrade" holds nothing of a run
+    And the server answers "*pg_last_wal_replay_lsn*" with "134217728|16777216|"
+    When the pg.database need runs the operation "drill" on "latest"
+    Then the result's "state" is "ready"
+    And no detail starts with "fact: until"
+
   Scenario: The operation works on the slot that serves, not on the one the need names
     Given pg-backup.json has a drill block for "auth-upgrade"
     And "auth-upgrade" holds nothing of a run

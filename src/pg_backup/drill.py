@@ -83,7 +83,7 @@ def drill_job(config: Config, server: Server, say: Callable[[str], None] = print
               facts: dict[str, str] | None = None) -> int:
     """0 passed, 1 failed (the reason said). Stop, code 2, for what keeps it from saying either, a
     SIGTERM included, once the namespace is emptied. facts gets the slot, the base backup and its
-    time, the last commit the copy has (empty when none came after the base backup) and the seconds."""
+    time, the last commit the copy has (left out when none came after the base backup) and the seconds."""
     facts = {} if facts is None else facts
     if not config.drill:
         raise Stop(2, "backups/pg-backup.json has no drill block: nothing says where a drill may restore to")

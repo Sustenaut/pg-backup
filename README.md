@@ -161,7 +161,7 @@ which that is.
 
 The drill as a job needs no right in the live database: it writes nothing there, unlike the one at
 a terminal, and compares nothing with it. Its facts are the slot, the base backup and its time, the
-last commit the copy has (`until`, empty when nothing was written after the base backup) and its seconds.
+last commit the copy has (`until`, left out when nothing was written after the base backup) and its seconds.
 
 **Fulfil** (grade auto, up to 300 s) does what `setup-secrets` does, through the walk's Bitwarden
 writer and kubectl: the encryption key is made unless Bitwarden has it, and the WAL Secret is
