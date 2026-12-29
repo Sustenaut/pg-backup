@@ -249,6 +249,9 @@ Feature: Trying a candidate image of the app on a restored copy
     Then the result's "state" is "drift"
     And the result's "summary" matches "UPGRADE CHECK FAILED: *"
     And the result's "details" includes " - the recorder found something that vanished or changed (above)"
+    And the result's "details.0" matches "UPGRADE CHECK FAILED: *"
+    And the result's "details.1" is " - the recorder found something that vanished or changed (above)"
+    And the result's "details.2" is "== What the candidate changed"
 
   Scenario: The operation that can't run is unknown
     Given the server answers "*auth-upgrade get pods,secrets,configmaps -o name*" with "pod/app"

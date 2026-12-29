@@ -135,6 +135,17 @@ def archive_facts(logs: str) -> list[dict]:
     return facts
 
 
+def reasons_first(lines: list[str]) -> list[str]:
+    """upgrade-check's lines with what a short reader must keep first: the verdict and each reason
+    under it, then what the candidate changed, then how the run went. pubdeploy's `operate` prints
+    the details in order and an engine keeps only their start, so a reason printed last was cut."""
+    at = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith("UPGRADE CHECK ")), None)
+    if at is None:
+        return lines
+    changed = next((i for i in range(at - 1, -1, -1) if lines[i].startswith("== What the candidate changed")), at)
+    return [*lines[at:], *lines[changed:at], *lines[:changed]]
+
+
 def archive_state(facts: list[dict], now: datetime, serving: str | None = None) -> tuple[str, str, str]:
     """What the last two status lines say about the archive. `serving`: the slot the live ConfigMap
     says serves, when this is a database with slots, whose sidecar must then not say standby."""
@@ -208,7 +219,7 @@ class PgDatabase:
         self.now = now
 
     def operate(self, need: Any, ctx: Any, name: str, address: str,
-                say: Callable[[str], None] = print) -> Any:
+                say: Callable[[str], None] = lambda line: print(line, file=sys.stderr)) -> Any:
         """upgrade-check of the candidate image `address`, in the cluster, as the Job's
         ServiceAccount: ready when it passed, drift when it failed (each reason in details, as
         pg-backup prints them: redacted, ids not values), unknown when it couldn't run. The run's
@@ -239,7 +250,7 @@ class PgDatabase:
                           fix="this is a fault in pg-backup's upgrade-check: report it",
                           details=[*lines, *(f"fact: {k} {v}" for k, v in sorted(facts.items()))])
         verdict = next((line for line in reversed(lines) if line.startswith("UPGRADE CHECK ")), "")
-        details = [*lines, *(f"fact: {k} {v}" for k, v in sorted(facts.items()))]
+        details = [*reasons_first(lines), *(f"fact: {k} {v}" for k, v in sorted(facts.items()))]
         if code == 0:
             return result(ctx, "ready", verdict or f"{address} passed on a restored copy", details=details)
         if code == 1:
