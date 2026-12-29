@@ -165,7 +165,10 @@ class Run:
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
                   "metadata": {"name": RECORDS, "namespace": self.ns},
                   "stringData": {"before.json": json.dumps(before), "after.json": json.dumps(after)}}
-        self.kubectl("apply", "-f", "-", input=json.dumps(secret))
+        # create, not apply: apply keeps the whole object in an annotation, which may hold no more
+        # than 256 KiB, and two records of auth's realms are more (29 Dec). The namespace was
+        # emptied before the run, so the Secret is new; a Secret's own limit is 1 MiB.
+        self.kubectl("create", "-f", "-", input=json.dumps(secret))
         words = {"BEFORE": "/records/before.json", "AFTER": "/records/after.json"}
         self.kubectl("apply", "-f", "-", input=json.dumps(
             self.recorder_pod("compare", self.up["recorder"]["compare"], words, records=True)))

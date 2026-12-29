@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "upgrade-check creates its records Secret rather than applying it, since apply's last-applied annotation may hold no more than 256 KiB and auth's two records are larger, which failed every check before the comparison"
+}

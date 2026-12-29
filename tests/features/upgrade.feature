@@ -19,6 +19,7 @@ Feature: Trying a candidate image of the app on a restored copy
     And it prints a line matching "UPGRADE CHECK PASSED: ghcr.io/sustenaut/sustenaut-auth:live -> ghcr.io/sustenaut/sustenaut-auth:pr-abc, * s"
     And it prints a line matching "   the database migrated to 26.8.2"
     And it prints a line matching "   nothing vanished or changed"
+    And "kubectl" was run with arguments matching "-n auth-upgrade create -f -"
     And "kubectl" was not run with arguments matching "create namespace*"
     And "kubectl" was run, in order, with arguments matching:
       """
@@ -249,6 +250,9 @@ Feature: Trying a candidate image of the app on a restored copy
     Then the result's "state" is "drift"
     And the result's "summary" matches "UPGRADE CHECK FAILED: *"
     And the result's "details" includes " - the recorder found something that vanished or changed (above)"
+    And the result's "details.0" matches "UPGRADE CHECK FAILED: *"
+    And the result's "details.1" is " - the recorder found something that vanished or changed (above)"
+    And the result's "details.2" is "== What the candidate changed"
 
   Scenario: The operation that can't run is unknown
     Given the server answers "*auth-upgrade get pods,secrets,configmaps -o name*" with "pod/app"
