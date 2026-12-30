@@ -101,6 +101,14 @@ is Sustenaut's sign-in database.
    doesn't see the ConfigMap the API has, or the kubelet hasn't synced it yet). While standby, PostgreSQL's own log says "archive command failed" about once a
    minute: that is the standby keeping its WAL, not a fault. When the file names it, it starts
    archiving (the kept WAL first) and takes a base backup at once, with no restart.
+
+   **Seeding the standby** (a slot switch, as auth's): `pgbackup-seed copy`, in a Job beside both
+   instances, copies `SEED_DATABASE` from `SEED_FROM` to `SEED_TO`. It refuses when `SEED_TO_SLOT`
+   is the slot `PGBACKUP_ACTIVE_FILE` names, or when anyone is connected to the database there;
+   then it drops and makes the database again and pipes `pg_dump -Fc` into `pg_restore`. Tables in
+   `SEED_EMPTY` (Keycloak's `jgroups_ping`, which names the live cluster's pods) come over empty,
+   and it reads back that they are. `pgbackup-seed report` prints `SEED_REPORT`'s one value from
+   the copy. Each ends with one `verdict:` line, "seeded" or "reported" first when it worked.
 5. **A drill,** right after the change that switches the pod deploys: `./backups/pg-backup drill --wait`.
 
 Times meant for people (retry times, what a drill restored to) are in the laptop's own time zone,

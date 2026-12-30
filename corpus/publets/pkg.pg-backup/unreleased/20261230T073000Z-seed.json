@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "the image carries pgbackup-seed, which copies a two-slot service's database from the serving slot into the standby (copy) and reads one value from the copy (report); it refuses to write the slot that serves or a database anyone is connected to, and restores the tables named in SEED_EMPTY empty"
+}
