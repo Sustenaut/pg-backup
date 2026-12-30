@@ -17,10 +17,14 @@ IMAGE = Path(__file__).resolve().parents[1] / "image"
 STAND_INS = {
     "pg_isready": 'echo "pg_isready $*" >> "$LOG"; [ ! -e "$BOX/never" ]',
     "pg_dump": 'echo "pg_dump $*" >> "$LOG"; echo dumped',
-    "pg_restore": 'echo "pg_restore $*" >> "$LOG"; cat >/dev/null; [ ! -e "$BOX/restore-fails" ]',
+    "pg_restore": ('echo "pg_restore $*" >> "$LOG"; cat >/dev/null; [ ! -e "$BOX/restore-fails" ] || '
+                   '{ printf "pg_restore: error: could not execute query: ERROR:  could not extend file: No space left on device\\n'
+                   'DETAIL:  Key (email)=(liis@example.org)\\n" >&2; exit 1; }'),
     "psql": '''echo "psql $*" >> "$LOG"
 case "$*" in
   *pg_size_pretty*) echo "12 MB" ;;
+  *pg_database_size*) echo 12582912 ;;
+  *"df -Pk"*) cat "$BOX/free" 2>/dev/null || echo 10485760 ;;
   *to_regclass*) if [ -e "$BOX/no-table" ]; then echo f; else echo t; fi ;;
   *pg_stat_activity*)
     n=$(cat "$BOX/looks" 2>/dev/null || echo 0); echo $((n + 1)) > "$BOX/looks"
@@ -97,7 +101,12 @@ def report(box, sql):
     box["env"]["SEED_REPORT"] = sql
 
 
-@given("the copy has no table jgroups_ping")
+@given(parsers.parse("postgres-b has {mib:d} MiB free"))
+def free(box, mib):
+    (box["dir"] / "free").write_text(f"{mib * 1024}\n")
+
+
+@given("the source has no table jgroups_ping")
 def no_table(box):
     (box["dir"] / "no-table").touch()
 
@@ -148,6 +157,11 @@ def copied(box):
     lines = ran(box)
     assert "pg_dump -h postgres -d keycloak -Fc --exclude-table-data=*.jgroups_ping" in lines
     assert "pg_restore -h postgres-b -d keycloak --exit-on-error" in lines
+
+
+@then("nothing it says holds a row")
+def no_row(box):
+    assert "liis@example.org" not in box["ran"].stdout + box["ran"].stderr
 
 
 @then("nothing was dropped")

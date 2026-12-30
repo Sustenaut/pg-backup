@@ -6,7 +6,10 @@
 #   pgbackup-seed copy     the database SEED_DATABASE from SEED_FROM to SEED_TO. It first refuses
 #                          when SEED_TO is the slot that serves: SEED_TO_SLOT names SEED_TO's slot
 #                          and PGBACKUP_ACTIVE_FILE (the mounted ConfigMap key wal-push-active reads)
-#                          the serving one, and a file that can't be read refuses too. It waits for
+#                          the serving one, and a file that can't be read refuses too. It refuses
+#                          when a table in SEED_EMPTY is not in the source, and when SEED_TO's disk
+#                          has less than twice the database free (read by its server: the account
+#                          is its superuser). It waits for
 #                          SEED_TO (SEED_WAIT seconds, default 300), refuses when anyone is connected
 #                          to SEED_DATABASE there after SEED_QUIET seconds (default 60; a standby with its
 #                          application at 0 has no one),
@@ -74,17 +77,41 @@ done
 say "step: $SEED_TO answers"
 
 size=$(psql -h "$SEED_FROM" -d "$db" -X -A -t -v ON_ERROR_STOP=1 \
-  -c "select pg_size_pretty(pg_database_size(current_database()))" 2>/dev/null) \
+  -c "select pg_database_size(current_database())" 2>/dev/null) \
   || fail seeded "can't read $db on $SEED_FROM"
-say "step: $db on $SEED_FROM is $size"
+shown=$(psql -h "$SEED_FROM" -d postgres -X -A -t -c "select pg_size_pretty($size::bigint)" 2>/dev/null) || shown="$size bytes"
+say "step: $db on $SEED_FROM is $shown"
+
+# Each table to empty must be in the source: one renamed by a new release would otherwise come
+# over whole under its new name, and nothing would say so.
+for table in ${SEED_EMPTY:-}; do
+  found=$(psql -h "$SEED_FROM" -d "$db" -X -A -t -v ON_ERROR_STOP=1 -c "select to_regclass('$table') is not null" 2>/dev/null) \
+    || fail seeded "can't look for $table on $SEED_FROM"
+  [ "$found" = t ] || fail seeded "$table is not in $db on $SEED_FROM: SEED_EMPTY names a table that isn't there"
+done
+
+# Room: both instances may share a disk, and a full one stops the serving one too. The target's
+# account is PostgreSQL's superuser there, so its server reads its own disk (a backend's working
+# directory is the data directory); at least twice the database must be free.
+free=$(psql -h "$SEED_TO" -d postgres -X -A -t -q -v ON_ERROR_STOP=1 \
+  -c "create temp table seed_df (line text)" -c "copy seed_df from program 'df -Pk .'" \
+  -c "select (regexp_split_to_array((select line from seed_df offset 1 limit 1), '\s+'))[4]" 2>/dev/null) \
+  || fail seeded "can't read the free space on $SEED_TO"
+case "$free" in
+  ''|*[!0-9]*) fail seeded "can't read the free space on $SEED_TO" ;;
+esac
+[ $((free * 1024)) -ge $((size * 2)) ] \
+  || fail seeded "$SEED_TO has $((free / 1024)) MiB free, less than twice $db ($((size / 1048576)) MiB)"
+say "step: $SEED_TO has $((free / 1024)) MiB free"
 
 # A pod that is still ending (a scale to 0 reads done before it has gone) may hold connections
-# for a moment: wait SEED_QUIET seconds (default 60) for them to close before refusing.
+# for a moment: wait SEED_QUIET seconds (default 60) for them to close before refusing. Only
+# client backends count: an autovacuum worker is ended by DROP DATABASE itself.
 quiet=${SEED_QUIET:-60}
 waited=0
 while :; do
   others=$(psql -h "$SEED_TO" -d postgres -X -A -t -v ON_ERROR_STOP=1 \
-    -c "select count(*) from pg_stat_activity where datname = '$db' and pid <> pg_backend_pid()" 2>/dev/null) \
+    -c "select count(*) from pg_stat_activity where datname = '$db' and backend_type = 'client backend' and pid <> pg_backend_pid()" 2>/dev/null) \
     || fail seeded "can't read who is connected on $SEED_TO"
   [ "$others" != 0 ] || break
   [ "$waited" -lt "$quiet" ] \
@@ -97,31 +124,29 @@ psql -h "$SEED_TO" -d postgres -X -q -v ON_ERROR_STOP=1 \
   || fail seeded "can't make $db again on $SEED_TO"
 say "step: $db made again on $SEED_TO"
 
-# pipefail is not POSIX: each side's status is kept by hand.
 exclude=""
 for table in ${SEED_EMPTY:-}; do
   exclude="$exclude --exclude-table-data=*.$table"
 done
-# pipefail is not POSIX: each side's status is kept by hand.
+said=$(mktemp)
+# pipefail is not POSIX: each side's status is kept by hand. stderr goes to a file, read below
+# for its first ERROR alone: DETAIL and CONTEXT lines can hold a row.
 # shellcheck disable=SC2086 # $exclude is a list of plain words, checked above
-status=$( { { pg_dump -h "$SEED_FROM" -d "$db" -Fc $exclude 2>/dev/null; echo "dump=$?" >&3; } \
-  | { pg_restore -h "$SEED_TO" -d "$db" --exit-on-error 2>/dev/null; echo "restore=$?" >&3; }; } 3>&1 )
+status=$( { { pg_dump -h "$SEED_FROM" -d "$db" -Fc $exclude 2>>"$said"; echo "dump=$?" >&3; } \
+  | { pg_restore -h "$SEED_TO" -d "$db" --exit-on-error 2>>"$said"; echo "restore=$?" >&3; }; } 3>&1 )
 case "$status" in
-  *dump=0*restore=0*|*restore=0*dump=0*) ;;
-  *) fail seeded "pg_dump from $SEED_FROM into pg_restore on $SEED_TO failed ($(echo $status))" ;;
+  *dump=0*restore=0*|*restore=0*dump=0*) rm -f "$said" ;;
+  *)
+    first=$(grep -m 1 -o 'ERROR: .*' "$said" | cut -c1-200)
+    rm -f "$said"
+    fail seeded "pg_dump from $SEED_FROM into pg_restore on $SEED_TO failed ($(echo $status))${first:+: $first}" ;;
 esac
 say "step: $db copied from $SEED_FROM"
 
 for table in ${SEED_EMPTY:-}; do
-  found=$(psql -h "$SEED_TO" -d "$db" -X -A -t -v ON_ERROR_STOP=1 -c "select to_regclass('$table') is not null" 2>/dev/null) \
-    || fail seeded "can't look for $table on $SEED_TO"
-  if [ "$found" != t ]; then
-    say "step: $table is not there"
-    continue
-  fi
   rows=$(psql -h "$SEED_TO" -d "$db" -X -A -t -v ON_ERROR_STOP=1 -c "select count(*) from $table" 2>/dev/null) \
     || fail seeded "can't count $table on $SEED_TO"
   [ "$rows" = 0 ] || fail seeded "$table on $SEED_TO holds $rows row(s) after the restore"
   say "step: $table restored empty"
 done
-say "verdict: seeded $db on $SEED_TO from $SEED_FROM ($size)"
+say "verdict: seeded $db on $SEED_TO from $SEED_FROM ($shown)"

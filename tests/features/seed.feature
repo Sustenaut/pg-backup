@@ -10,7 +10,7 @@ Feature: A two-slot service's standby is seeded with a whole copy of the active 
     Given SEED_EMPTY is "jgroups_ping"
     When pgbackup-seed copy runs
     Then it exits 0
-    And it says "step: postgres-b is slot b, slot a serves", "step: postgres-b answers", "step: keycloak on postgres is 12 MB", "step: keycloak made again on postgres-b", "step: keycloak copied from postgres", "step: jgroups_ping restored empty" and "verdict: seeded keycloak on postgres-b from postgres (12 MB)"
+    And it says "step: postgres-b is slot b, slot a serves", "step: postgres-b answers", "step: keycloak on postgres is 12 MB", "step: postgres-b has 10240 MiB free", "step: keycloak made again on postgres-b", "step: keycloak copied from postgres", "step: jgroups_ping restored empty" and "verdict: seeded keycloak on postgres-b from postgres (12 MB)"
     And postgres-b was asked to drop and make keycloak again before the restore, without force
     And pg_dump read keycloak on postgres without jgroups_ping's rows and pg_restore wrote it on postgres-b
 
@@ -48,12 +48,20 @@ Feature: A two-slot service's standby is seeded with a whole copy of the active 
     And it says "verdict: not seeded: 2 connection(s) to keycloak on postgres-b after 10 s: a standby has none, so nothing is dropped"
     And nothing was dropped
 
-  Scenario: A table to empty that isn't there is said and passed over
+  Scenario: A table to empty that isn't in the source fails before anything is dropped
     Given SEED_EMPTY is "jgroups_ping"
-    And the copy has no table jgroups_ping
+    And the source has no table jgroups_ping
     When pgbackup-seed copy runs
-    Then it exits 0
-    And it says "step: jgroups_ping is not there"
+    Then it exits 1
+    And it says "verdict: not seeded: jgroups_ping is not in keycloak on postgres: SEED_EMPTY names a table that isn't there"
+    And nothing was dropped
+
+  Scenario: A disk with less than twice the database free fails before anything is dropped
+    Given postgres-b has 20 MiB free
+    When pgbackup-seed copy runs
+    Then it exits 1
+    And it says "verdict: not seeded: postgres-b has 20 MiB free, less than twice keycloak (12 MiB)"
+    And nothing was dropped
 
   Scenario: A standby that never answers fails before anything is changed
     Given postgres-b never answers and SEED_WAIT is "10"
@@ -66,7 +74,8 @@ Feature: A two-slot service's standby is seeded with a whole copy of the active 
     Given pg_restore fails
     When pgbackup-seed copy runs
     Then it exits 1
-    And it says "verdict: not seeded: pg_dump from postgres into pg_restore on postgres-b failed"
+    And it says "verdict: not seeded: pg_dump from postgres into pg_restore on postgres-b failed (dump=0 restore=1): ERROR:  could not extend file: No space left on device"
+    And nothing it says holds a row
 
   Scenario: A name that is not a plain name is refused
     Given SEED_EMPTY is "jgroups_ping;drop"
