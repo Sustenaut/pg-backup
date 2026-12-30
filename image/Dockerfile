@@ -14,6 +14,8 @@ ADD --chmod=0755 --checksum=sha256:8015836f246a978f27b31a2462eac7765312558ae5b11
 COPY --chmod=0755 walg-loop.sh /usr/local/bin/walg-loop
 COPY --chmod=0755 pgbackup-active.sh /usr/local/bin/pgbackup-active
 COPY --chmod=0755 wal-push-active.sh /usr/local/bin/wal-push-active
+# A two-slot service's switch seeds its standby from the frozen active slot with it.
+COPY --chmod=0755 pgbackup-seed.sh /usr/local/bin/pgbackup-seed
 # Uploads compress with brotli: pg-backup's restore reads segments by that name.
 ENV WALG_COMPRESSION_METHOD=brotli
 # PostgreSQL's own user, which owns the data directory and /var/run/postgresql: the image's
