@@ -14,6 +14,12 @@ Feature: A two-slot service's standby is seeded with a whole copy of the active 
     And postgres-b was asked to drop and make keycloak again before the restore, without force
     And pg_dump read keycloak on postgres without jgroups_ping's rows and pg_restore wrote it on postgres-b
 
+  Scenario: Connections of a pod that is ending are waited for
+    Given 1 connections to keycloak on postgres-b for the first 2 looks
+    When pgbackup-seed copy runs
+    Then it exits 0
+    And it says "verdict: seeded keycloak on postgres-b from postgres"
+
   Scenario: Rows left in a table to empty fail the seed
     Given SEED_EMPTY is "jgroups_ping"
     And jgroups_ping still holds 1 row after the restore
@@ -35,11 +41,11 @@ Feature: A two-slot service's standby is seeded with a whole copy of the active 
     And it says "verdict: not seeded: can't read the serving slot"
     And nothing was dropped
 
-  Scenario: Someone connected to the target's database stops the seed
-    Given 2 connections to keycloak on postgres-b
+  Scenario: Someone still connected to the target's database stops the seed
+    Given 2 connections to keycloak on postgres-b and SEED_QUIET is "10"
     When pgbackup-seed copy runs
     Then it exits 1
-    And it says "verdict: not seeded: 2 connection(s) to keycloak on postgres-b: a standby has none, so nothing is dropped"
+    And it says "verdict: not seeded: 2 connection(s) to keycloak on postgres-b after 10 s: a standby has none, so nothing is dropped"
     And nothing was dropped
 
   Scenario: A table to empty that isn't there is said and passed over

@@ -22,7 +22,13 @@ STAND_INS = {
 case "$*" in
   *pg_size_pretty*) echo "12 MB" ;;
   *to_regclass*) if [ -e "$BOX/no-table" ]; then echo f; else echo t; fi ;;
-  *pg_stat_activity*) cat "$BOX/connections" 2>/dev/null || echo 0 ;;
+  *pg_stat_activity*)
+    n=$(cat "$BOX/looks" 2>/dev/null || echo 0); echo $((n + 1)) > "$BOX/looks"
+    if [ -e "$BOX/connections" ] && { [ ! -e "$BOX/until" ] || [ "$n" -lt "$(cat "$BOX/until")" ]; }; then
+      cat "$BOX/connections"
+    else
+      echo 0
+    fi ;;
   *"count(*) from jgroups_ping"*) cat "$BOX/rows" 2>/dev/null || echo 0 ;;
   *migration_model*) echo 26.8.2 ;;
 esac''',
@@ -69,9 +75,16 @@ def rows(box, n):
     (box["dir"] / "rows").write_text(f"{n}\n")
 
 
-@given(parsers.parse("{n:d} connections to keycloak on postgres-b"))
-def connections(box, n):
+@given(parsers.parse('{n:d} connections to keycloak on postgres-b and SEED_QUIET is "{quiet}"'))
+def connections(box, n, quiet):
     (box["dir"] / "connections").write_text(f"{n}\n")
+    box["env"]["SEED_QUIET"] = quiet
+
+
+@given(parsers.parse("{n:d} connections to keycloak on postgres-b for the first {looks:d} looks"))
+def connections_ending(box, n, looks):
+    (box["dir"] / "connections").write_text(f"{n}\n")
+    (box["dir"] / "until").write_text(f"{looks}\n")
 
 
 @given(parsers.parse('SEED_EMPTY is "{tables}"'))

@@ -8,7 +8,8 @@
 #                          and PGBACKUP_ACTIVE_FILE (the mounted ConfigMap key wal-push-active reads)
 #                          the serving one, and a file that can't be read refuses too. It waits for
 #                          SEED_TO (SEED_WAIT seconds, default 300), refuses when anyone is connected
-#                          to SEED_DATABASE there (a standby with its application at 0 has no one),
+#                          to SEED_DATABASE there after SEED_QUIET seconds (default 60; a standby with its
+#                          application at 0 has no one),
 #                          drops and makes the database again, so nothing is left from its earlier
 #                          life, then pg_dump -Fc into pg_restore. The tables named in SEED_EMPTY
 #                          (spaces between) are restored empty (pg_dump --exclude-table-data): rows
@@ -77,10 +78,20 @@ size=$(psql -h "$SEED_FROM" -d "$db" -X -A -t -v ON_ERROR_STOP=1 \
   || fail seeded "can't read $db on $SEED_FROM"
 say "step: $db on $SEED_FROM is $size"
 
-others=$(psql -h "$SEED_TO" -d postgres -X -A -t -v ON_ERROR_STOP=1 \
-  -c "select count(*) from pg_stat_activity where datname = '$db' and pid <> pg_backend_pid()" 2>/dev/null) \
-  || fail seeded "can't read who is connected on $SEED_TO"
-[ "$others" = 0 ] || fail seeded "$others connection(s) to $db on $SEED_TO: a standby has none, so nothing is dropped"
+# A pod that is still ending (a scale to 0 reads done before it has gone) may hold connections
+# for a moment: wait SEED_QUIET seconds (default 60) for them to close before refusing.
+quiet=${SEED_QUIET:-60}
+waited=0
+while :; do
+  others=$(psql -h "$SEED_TO" -d postgres -X -A -t -v ON_ERROR_STOP=1 \
+    -c "select count(*) from pg_stat_activity where datname = '$db' and pid <> pg_backend_pid()" 2>/dev/null) \
+    || fail seeded "can't read who is connected on $SEED_TO"
+  [ "$others" != 0 ] || break
+  [ "$waited" -lt "$quiet" ] \
+    || fail seeded "$others connection(s) to $db on $SEED_TO after $quiet s: a standby has none, so nothing is dropped"
+  sleep 5
+  waited=$((waited + 5))
+done
 psql -h "$SEED_TO" -d postgres -X -q -v ON_ERROR_STOP=1 \
   -c "drop database if exists \"$db\"" -c "create database \"$db\"" >/dev/null 2>&1 \
   || fail seeded "can't make $db again on $SEED_TO"
