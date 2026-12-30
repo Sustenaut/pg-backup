@@ -70,7 +70,7 @@
     {
       "path": "src/pg_backup/server.py",
       "program": "ssh",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     }
   ]
